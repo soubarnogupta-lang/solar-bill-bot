@@ -1,0 +1,369 @@
+const { state } = require('./state.js');
+const { $, inr, inr2, T } = require('./dom.js');
+const { analyse } = require('../engine/analyse.js');
+const { reconstruct, marginalRate, YIELD_MAX, yieldOf, facOf, fixedOf } = require('../engine/tariff.js');
+const { mLabel } = require('../util.js');
+const { L } = require('../copy/index.js');
+const { writeup } = require('../engine/writeup.js');
+const { remarkContext } = require('../engine/remark.js');
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function render(){
+  const a=analyse(state.CUR), b=state.CUR, l=L[state.LANG];
+  $('eyebrow').textContent=l.eyebrow;
+  ['dx','chg','lad','rec','hist','qa'].forEach(k=>$('h-'+k).textContent=l[k]);
+  $('amount').textContent=inr(b.payable);
+  $('meta').innerHTML=`${b.month} · <b>${b.days}</b> days · ${b.city} · <b>${b.kw.toFixed(2)}</b> kW`;
+
+  $('billcard').innerHTML=`<div style="font-size:13.5px;font-weight:600">${b.name}</div>
+    <div style="font-size:11.5px;color:var(--ink-3);margin-top:2px">${b.city} · ${b.kw.toFixed(2)} kW · ${b.month}</div>
+    <div class="num" style="font-size:22px;font-weight:600;margin:10px 0 12px">${inr(b.payable)}</div>
+    <button class="wide" onclick="backToUpload()">${l.another}</button>`;
+
+  /* Read top to bottom as a running calculation: generation, minus what
+     went to the grid, leaves what the home used directly; plus what was
+     drawn from the grid gives total home usage. "Billed for" is a
+     separate, final figure — net-metering billing, not physical usage. */
+  /* the parenthetical is the standard meter/billing term (matches the
+     IMP/EXP/GEN columns in the 12-month history table below), shown
+     alongside the plain-English label so the two vocabularies map
+     directly onto each other for anyone used to either. */
+  const rows = a.genPlausible
+    ? [['☀️','', l.made, 'Generation', a.gen.current],
+       ['↗️','−', l.sent, 'Export', b.exp],
+       ['🏠','=', l.selfUse, 'Self Consumption', a.gen.current-b.exp],
+       ['↘️','+', l.took, 'Import', b.imp],
+       ['🏠','=', l.used, '', a.consumption]]
+    : [['↗️','', l.sent, 'Export', b.exp],
+       ['↘️','', l.took, 'Import', b.imp]];
+  $('ledger').innerHTML=rows.map(r=>`<div class="lrow${r[4]===null?' na':''}">
+      <span class="ico">${r[0]}</span><span class="lbl">${r[1]?'<span class=\"op\">'+r[1]+'</span> ':''}${r[2]}${r[3]?' <span class=\"tech\">('+r[3]+')</span>':''}</span>
+      <span class="val">${r[4]===null?l.na:r[4].toLocaleString('en-IN')+'<span class="un">'+l.units+'</span>'}</span></div>`).join('')
+    + `<div class="lrow hl"><span class="ico">🧾</span><span class="lbl">${l.billed}</span>
+       <span class="val">${a.totalUnits.toLocaleString('en-IN')}<span class="un">${l.units}</span></span></div>` + gloss(a);
+
+  $('dx').innerHTML=a.dx.map((d,i)=>`<div class="dx ${d.sev}${i?' sm':''}">
+    ${i===0?'<div class="tag">'+(state.LANG==='hi'?'मुख्य कारण':'Main reason')+'</div>':''}
+    <h3>${T(d,'t')}</h3><p>${T(d)}</p></div>`).join('');
+
+  renderChange(a); renderLadder(a); renderRecon(a); renderPay(a); renderProv(a); renderWriteup(a);
+  renderRemarks(a); renderHist(a); renderQA(a); renderActs(a);
+  if(state.VIEW==='agent') renderRail(a);
+}
+
+function gloss(a){
+  const b=a.bill;
+  if(!a.genPlausible) return `<p class="gloss">${state.LANG==='hi'
+    ? 'इस बिल से आपके घर की असली खपत नहीं निकाली जा सकती, क्योंकि जनरेशन का भरोसेमंद आँकड़ा नहीं है। हम सिर्फ़ ग्रिड की आवाजाही दिखा सकते हैं।'
+    : "We can't work out what your home actually used, because this bill doesn't carry usable generation data. We can only show what moved to and from the grid."}</p>`;
+  const would=reconstruct({...b,totalUnits:a.consumption}).total;
+  return `<p class="gloss">${state.LANG==='hi'
+    ? `सोलर के बिना यही महीना लगभग <b>${inr(would)}</b> का पड़ता। आपको जिन <b>${a.totalUnits.toLocaleString('en-IN')}</b> यूनिट का बिल मिला, वह ऊपर की गणना से अलग संख्या है — MSEDCL आपकी भेजी यूनिट सीधे आपकी ली यूनिट में से घटा देती है।`
+    : `Without solar this same month would have cost about <b>${inr(would)}</b>. The <b>${a.totalUnits.toLocaleString('en-IN')}</b> units you were billed for is a separate figure from the usage above — MSEDCL nets what you sent to the grid directly against what you took from it.`}</p>`;
+}
+
+function renderChange(a){
+  const b=a.bill,p=a.prev;
+  if(!p){$('sec-chg').style.display='none';return} $('sec-chg').style.display='';
+  const pc=(c,q)=>{if(q===0||q==null||c==null)return['—','flat'];const d=Math.round((c/q-1)*100);return[(d>0?'+':'')+d+'%',d>4?'up':d<-4?'down':'flat']};
+  const pu=p.i-p.e, hi=state.LANG==='hi';
+  const R=[[hi?'सोलर जनरेशन':'Solar generation', a.genPlausible?a.gen.current:null, a.genPlausible?p.g:null],
+           [hi?'ग्रिड से लीं':'Taken from grid', b.imp, p.i],
+           [hi?'ग्रिड को भेजीं':'Sent to grid', b.exp, p.e],
+           [hi?'बिल की यूनिट':'Units billed', a.totalUnits, pu]];
+  const cRec=a.recon.total, pRec=pu>0?reconstruct({...b,totalUnits:pu}).total:null;
+  $('chg').innerHTML=`<table class="chg"><thead><tr><th>${hi?'मद':'Item'}</th><th>${mLabel(p.m)}</th><th>${b.month.split(' ')[0]}</th><th>${hi?'बदलाव':'Change'}</th></tr></thead><tbody>`
+   + R.map(r=>{const[t,c]=pc(r[1],r[2]);return `<tr><td>${r[0]}</td><td>${r[2]==null?'—':r[2].toLocaleString('en-IN')}</td><td>${r[1]==null?'—':r[1].toLocaleString('en-IN')}</td><td class="${c}">${t}</td></tr>`}).join('')
+   + (pRec?`<tr class="strong"><td>${hi?'बिजली का चार्ज':'Energy bill'}</td><td>${inr(pRec)}</td><td>${inr(cRec)}</td><td class="${pc(cRec,pRec)[1]}">${pc(cRec,pRec)[0]}</td></tr>`:'')
+   + `</tbody></table>`;
+}
+
+function renderLadder(a){
+  const b=a.bill, bp=b.bp, u=a.totalUnits;
+  const bands=[[0,100],[100,300],[300,500],[500,1000]];
+  const rates=bands.map(([lo])=>marginalRate(lo*bp+1,b)), max=Math.max(...rates);
+  $('ladder').innerHTML=bands.map(([lo,hi],i)=>{
+    /* a band covers the units *after* the previous boundary, so the label
+       starts one past it — otherwise the boundary unit reads as belonging
+       to both rows (the bill itself prints them the same way: 0-100,
+       101-300, 301-500). */
+    const s=Math.round(lo*bp),e=Math.round(hi*bp),here=u>s&&u<=(i===3?Infinity:e);
+    const from=i===0?0:s+1;
+    return `<div class="rung${here?' here':''}"><span class="rg">${i===3?from+'+':from+'–'+e}</span>
+      <span class="bar" style="width:${Math.round(rates[i]/max*54)}%"></span>
+      <span class="rt">₹${rates[i].toFixed(2)}</span>
+      ${here?`<span class="you">${state.LANG==='hi'?'आप यहाँ':'You are here'}</span>`:''}</div>`}).join('')
+   + `<p class="hint">${state.LANG==='hi'
+      ? `प्रति यूनिट कुल लागत — एनर्जी, व्हीलिंग, फ्यूल एडजस्टमेंट और 16% ड्यूटी मिलाकर। स्लैब की सीमाएँ बिल अवधि (${bp.toFixed(2)}) के हिसाब से बदलती हैं।`
+      : `All-in cost of one more unit — energy, wheeling, fuel adjustment and 16% duty. Slab boundaries scale with the bill period (${bp.toFixed(2)}).`}</p>`;
+}
+
+function renderRecon(a){
+  const b=a.bill,R=a.recon,u=a.totalUnits,bp=b.bp,hi=state.LANG==='hi';
+  const lines=[['Fixed charge','स्थिर आकार','flat',R.fixed],
+    ['Energy charge','वीज आकार',`${u} units, slabs × ${bp.toFixed(2)}`,R.energy],
+    ['Wheeling charge','वहन आकार',`${u} × ₹1.60`,R.wheeling],
+    ['Fuel adjustment','इंधन समायोजन','slab-based',R.fuel],
+    ['Electricity duty','वीज शुल्क','16%',R.duty]];
+  const has=!!b.charges, ok=has&&Math.abs(a.delta)<=1;
+  $('recon').innerHTML=`<div class="rh"><span>${hi?'हमने आपका बिल दोबारा बनाया':'We rebuilt your bill'}</span><span>${b.month}</span></div>`
+   + lines.map(L_=>`<div class="rrow"><span class="k">${hi?L_[1]:L_[0]}<em>${L_[2]}</em></span><span>${inr2(L_[3])}</span></div>`).join('')
+   + `<div class="rrow tot"><span class="k">${hi?'हमारी गणना':'Our calculation'}</span><span>${inr2(R.total)}</span></div>`
+   + (has?`<div class="rrow printed"><span class="k">${hi?'बिल पर छपा':'Printed on your bill'}</span><span>${inr2(b.charges.current)}</span></div>`:'')
+   + (has?`<div class="delta ${ok?'ok':'bad'}" id="delta"><span class="lab">${hi?'अंतर':'Difference'}</span><span>${inr2(Math.abs(a.delta))}</span></div>`
+        :`<div class="delta bad" id="delta"><span class="lab">${hi?'चार्ज पेज नहीं मिला':'Charge page missing'}</span><span>${hi?'यूनिट सत्यापित':'units verified'}</span></div>`)
+  /* A gap this small is MSEDCL rounding the payable to the nearest ₹10,
+     not money carried over — label it for what it is rather than calling
+     ₹3 an unpaid due (the diagnosis engine draws the same line). */
+   + (has&&Math.abs(b.charges.arrears)>1?
+       (Math.abs(b.charges.arrears)<=5
+         ? `<div class="rrow" style="margin-top:11px;border-top:1px solid #2C3B57;padding-top:9px"><span class="k">${hi?'पूर्णांकन':'Rounding'}<em>${hi?'निकटतम ₹10':'to the nearest ₹10'}</em></span><span>${inr2(b.charges.arrears)}</span></div>`
+         : `<div class="rrow" style="margin-top:11px;border-top:1px solid #2C3B57;padding-top:9px"><span class="k">${hi?'पुराना बकाया':'Previous dues'}<em>${b.charges.arrears>0?(hi?'बकाया':'carried over'):(hi?'जमा':'credit')}</em></span><span>${inr2(b.charges.arrears)}</span></div>`)
+        + `<div class="rrow tot"><span class="k">${hi?'कुल देय':'Total payable'}</span><span>${inr2(b.payable)}</span></div>`
+     : '');
+  const rows=[...document.querySelectorAll('#recon .rrow')];
+  rows.forEach((r,i)=>setTimeout(()=>r.classList.add('on'),90+i*95));
+  setTimeout(()=>$('delta')?.classList.add('on'),140+rows.length*95);
+}
+
+/* Payment terms, shown only where the bill itself prints them — the due
+   date and the two figures either side of it. Every number here is read
+   off the bill rather than derived, which is why the section hides
+   entirely rather than estimating when a bill doesn't carry them. */
+function renderPay(a){
+  const b=a.bill, t=b.terms, l=L[state.LANG];
+  if(!t||!t.dueDate){ $('sec-pay').style.display='none'; return } $('sec-pay').style.display='';
+  $('h-pay').textContent=l.pay;
+  const d=s=>s?s.replace(/-/g,'/'):'';
+  const row=(cls,lab,amt,foot)=>`<div class="prow2 ${cls}">
+    <span class="pl">${lab}</span><span class="pa">${inr(amt)}</span>
+    <span class="pf">${foot||''}</span></div>`;
+  let h='';
+  if(t.promptAmount!=null)
+    h+=row('early',`${l.payEarly} <b>${d(t.promptDate)}</b>`,t.promptAmount,`${l.paySave} ${inr2(t.rebate)}`);
+  h+=row('due',`${l.payDue} — ${l.payBy} <b>${d(t.dueDate)}</b>`,b.payable,'');
+  if(t.afterDue!=null)
+    h+=row('late',`${l.payLate} <b>${d(t.dueDate)}</b>`,t.afterDue,`+${inr2(t.lateFee)} ${l.payExtra}`);
+  $('pay').innerHTML=h+`<p class="hint">${l.payNote}</p>`;
+}
+
+/* Separates what the bill states from what we derived from it, and from
+   what neither can settle. Without this an agent reading the screen has
+   no way to tell "your bill says 333 units" from "we worked out 333
+   units" — and only one of those is safe to say to a customer. */
+function renderProv(a){
+  const p=a.prov, l=L[state.LANG], hi=state.LANG==='hi', T_=x=>hi?x.hi:x.en;
+  $('h-prov').textContent=l.prov;
+  const group=(cls,title,sub,rows)=>rows.length?`<div class="pgrp ${cls}">
+      <p class="pgh">${title}<em>${sub}</em></p>${rows}</div>`:'';
+  const kv=list=>list.map(x=>`<div class="pkv"><span class="pk">${T_(x)}${
+      x.from?`<em>${hi?x.fromHi:x.from}</em>`:''}</span><span class="pv">${x.v}</span></div>`).join('');
+  const notes=list=>list.map(x=>`<div class="pnote">${T_(x)}</div>`).join('');
+  $('prov').innerHTML=
+      group('bill',l.provBill,l.provBillS,kv(p.bill))
+    + group('ours',l.provOurs,l.provOursS,kv(p.ours))
+    + group('verify',l.provVerify,l.provVerifyS,notes(p.verify))
+    + `<p class="pdis">${l.provDisclaim}</p>`;
+}
+
+/* The closure note, rendered as plain text an agent can copy straight
+   into WhatsApp or email. Kept in a <pre> so what's on screen is exactly
+   what gets sent — no markup to strip, nothing that reflows differently
+   once pasted. */
+function renderWriteup(a){
+  const l=L[state.LANG];
+  $('h-wu').textContent=l.wu; $('wu-sub').textContent=l.wuSub;
+  $('wu-copy').textContent=l.wuCopy;
+  $('wu-body').textContent=writeup(a,state.LANG);
+}
+
+/* The synchronous textarea copy is the primary path, not a fallback, for
+   two reasons: navigator.clipboard needs a secure context, which a
+   plain-http LAN host isn't — and in a tab that doesn't have focus the
+   async API can sit unsettled indefinitely instead of rejecting, which
+   would leave the button giving no feedback at all. This one either
+   works or returns false immediately. */
+function copyWriteup(){
+  const l=L[state.LANG], btn=$('wu-copy'), text=$('wu-body').textContent;
+  const done=()=>{ btn.textContent=l.wuCopied; btn.classList.add('ok');
+    setTimeout(()=>{btn.textContent=l.wuCopy; btn.classList.remove('ok')},1800); };
+  if(execCopy(text)){ done(); return; }
+  if(navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(text).then(done,()=>selectWriteup());
+  } else selectWriteup();
+}
+function execCopy(text){
+  const ta=document.createElement('textarea');
+  ta.value=text; ta.setAttribute('readonly','');
+  ta.style.cssText='position:fixed;top:-1000px;opacity:0';
+  document.body.appendChild(ta); ta.select();
+  let ok=false;
+  try{ ok=document.execCommand('copy'); }catch(e){ ok=false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+/* Last resort: if nothing can write to the clipboard, select the note so
+   the agent can copy it by hand rather than being left with a dead button. */
+function selectWriteup(){
+  const el=$('wu-body'), r=document.createRange();
+  r.selectNodeContents(el);
+  const s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+
+/* ---- agent remarks ----------------------------------------------
+   Set REMARKS_ENDPOINT to a URL and every remark is also POSTed there.
+   Until one exists, remarks are kept in this browser and can be
+   downloaded as a file — so a pilot can start collecting feedback
+   before any backend does, and nothing is lost in the meantime.
+
+   What gets stored is the remark plus this bill's FIGURES only. Name,
+   consumer number and agreement number are deliberately never included:
+   they are what would make this file a customer-data store rather than
+   a bug report, and none of them help fix anything.
+------------------------------------------------------------------- */
+const REMARKS_ENDPOINT=null;
+const REMARKS_KEY='sbb.remarks.v1';
+
+function loadRemarks(){
+  try{ return JSON.parse(localStorage.getItem(REMARKS_KEY)||'[]'); }catch(e){ return []; }
+}
+function renderRemarks(a){
+  const l=L[state.LANG], ta=$('rm-text');
+  $('h-rm').textContent=l.rm; $('rm-sub').textContent=l.rmSub;
+  ta.placeholder=l.rmPlace; ta.value='';
+  $('rm-save').textContent=l.rmSave;
+  $('rm-export').textContent=l.rmExport;
+  paintRemarkCount();
+}
+function paintRemarkCount(){
+  const l=L[state.LANG], n=loadRemarks().length;
+  $('rm-count').textContent=n?(REMARKS_ENDPOINT?l.rmSent(n):l.rmCount(n)):'';
+  $('rm-export').style.display=n?'':'none';
+}
+function saveRemark(){
+  const l=L[state.LANG], ta=$('rm-text'), btn=$('rm-save'), text=ta.value.trim();
+  if(!text){ btn.textContent=l.rmEmpty; setTimeout(()=>btn.textContent=l.rmSave,1500); return; }
+  const entry={ at:new Date().toISOString(), remark:text, bill:remarkContext(analyse(state.CUR)) };
+  const all=loadRemarks(); all.push(entry);
+  try{ localStorage.setItem(REMARKS_KEY,JSON.stringify(all)); }catch(e){ /* quota — the POST below may still carry it */ }
+  if(REMARKS_ENDPOINT){
+    /* text/plain, not application/json, on purpose: a JSON content-type
+       makes the browser send a CORS preflight, and a Google Apps Script
+       web app doesn't answer OPTIONS — every remark would fail to send
+       while still looking fine on screen. text/plain is a "simple
+       request", so it goes straight through; the script parses the body
+       as JSON at the other end. */
+    fetch(REMARKS_ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(entry)})
+      .catch(()=>{ /* kept locally regardless; the download is the backstop */ });
+  }
+  ta.value=''; btn.textContent=l.rmSaved; btn.classList.add('ok');
+  setTimeout(()=>{btn.textContent=l.rmSave; btn.classList.remove('ok')},1600);
+  paintRemarkCount();
+}
+function exportRemarks(){
+  const blob=new Blob([JSON.stringify(loadRemarks(),null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url; a.download='solar-bill-bot-remarks.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function renderHist(a){
+  const b=a.bill,H=[...b.hist].reverse();
+  const vis=g=>yieldOf(g,b.kw,30)>0&&yieldOf(g,b.kw,30)<=YIELD_MAX?g:0;
+  const max=Math.max(...H.flatMap(h=>[h.i,h.e,vis(h.g)]),1);
+  $('hist').innerHTML=`<div class="hgrid">`+H.map(h=>{
+    const zero=h.i===0&&h.e===0&&h.g===0, g=vis(h.g);
+    return `<div class="hcol${zero?' zero':''}"><div class="hbars">
+      <i style="height:${h.i/max*96}px;background:#C0392B"></i>
+      <i style="height:${h.e/max*96}px;background:#2E86C1"></i>
+      <i style="height:${g/max*96}px;background:#0B6B4A"></i>
+    </div><div class="hm">${mLabel(h.m)}</div></div>`}).join('')+`</div>
+   <div class="legend"><span><b style="background:#C0392B"></b>${state.LANG==='hi'?'आयात':'Import'}</span>
+     <span><b style="background:#2E86C1"></b>${state.LANG==='hi'?'निर्यात':'Export'}</span>
+     <span><b style="background:#0B6B4A"></b>${state.LANG==='hi'?'जनरेशन':'Generation'}</span></div>`
+   + (a.zeroMonths.length?`<p class="hint" style="color:var(--red)">${state.LANG==='hi'?'लाल महीनों में कोई रीडिंग दर्ज नहीं हुई।':'Months shown in red had no reading recorded.'}</p>`:'')
+   + (b.hist.some(h=>yieldOf(h.g,b.kw,30)>YIELD_MAX)?`<p class="hint">${state.LANG==='hi'?'कुछ महीनों का जनरेशन आँकड़ा असंभव है — छिपा दिया गया।':'Some months report impossible generation figures and have been suppressed.'}</p>`:'');
+}
+
+function renderQA(a){
+  const b=a.bill,fx=fixedOf(b),floor=Math.round(fx*1.16),fac=facOf(b),hi=state.LANG==='hi';
+  const Q=[
+   {q:[`Why isn't my bill zero?`,'मेरा बिल शून्य क्यों नहीं है?'],
+    a:[`Two reasons. A fixed charge of <b>₹${fx}</b> plus duty applies whatever you use — about <b>₹${floor}</b>. And a wheeling charge of <b>₹1.60</b> applies to every net unit you take from the grid, which came to <b>${inr2(a.recon.wheeling)}</b> here.`,
+       `दो वजहें। <b>₹${fx}</b> फिक्स्ड चार्ज और ड्यूटी हर हाल में लगती है — लगभग <b>₹${floor}</b>। और ग्रिड से ली गई हर नेट यूनिट पर <b>₹1.60</b> व्हीलिंग चार्ज, जो यहाँ <b>${inr2(a.recon.wheeling)}</b> बना।`]},
+   {q:['My solar generated electricity, so why did I import at all?','सोलर बिजली बना रहा था तो ग्रिड से क्यों ली?'],
+    a: a.genPlausible
+      ? [`Solar only makes electricity in daylight. Your plant made <b>${a.gen.current}</b> units; <b>${a.selfUse}</b> went straight into your house and <b>${b.exp}</b> was surplus that went to the grid. After dark you drew <b>${b.imp}</b> units back.`,
+         `सोलर सिर्फ़ दिन में बिजली बनाता है। प्लांट ने <b>${a.gen.current}</b> यूनिट बनाईं; <b>${a.selfUse}</b> सीधे घर में लगीं और <b>${b.exp}</b> ग्रिड में गईं। रात में आपने <b>${b.imp}</b> यूनिट वापस लीं।`]
+      : [`Solar only makes electricity in daylight. After dark your house runs entirely on the grid, which is why you drew <b>${b.imp}</b> units.`,
+         `सोलर सिर्फ़ दिन में बिजली बनाता है। रात में घर पूरी तरह ग्रिड पर चलता है, इसीलिए <b>${b.imp}</b> यूनिट ली गईं।`]},
+   {q:['What is a wheeling charge?','व्हीलिंग चार्ज क्या है?'],
+    a:[`It is what MSEDCL charges for carrying electricity to your home over its wires, at <b>₹1.60</b> per net unit. It is separate from the cost of the electricity itself and it does not go away with solar.`,
+       `यह वह शुल्क है जो MSEDCL अपनी लाइनों से बिजली आपके घर तक पहुँचाने के लिए लेती है — <b>₹1.60</b> प्रति नेट यूनिट। यह बिजली की कीमत से अलग है और सोलर लगने पर भी लगता रहता है।`]},
+   {q:['Why did my units go up a little but the bill go up a lot?','यूनिट थोड़ी बढ़ीं पर बिल बहुत बढ़ा, क्यों?'],
+    a:[`Because the rate climbs. Your first <b>${Math.round(100*b.bp)}</b> units cost about <b>₹${marginalRate(10,b).toFixed(2)}</b> each, all charges in. Past <b>${Math.round(500*b.bp)}</b> units each one costs about <b>₹${marginalRate(600*b.bp,b).toFixed(2)}</b> — more than three times as much.`,
+       `क्योंकि रेट बढ़ता जाता है। पहली <b>${Math.round(100*b.bp)}</b> यूनिट लगभग <b>₹${marginalRate(10,b).toFixed(2)}</b> की पड़ती हैं। <b>${Math.round(500*b.bp)}</b> यूनिट के बाद हर यूनिट लगभग <b>₹${marginalRate(600*b.bp,b).toFixed(2)}</b> की — तीन गुना से ज़्यादा।`]},
+   {q:['Is my solar plant working properly?','क्या मेरा सोलर प्लांट ठीक चल रहा है?'],
+    a: !a.genPlausible
+      ? [`We can't tell from this bill — it doesn't carry usable generation data. If you'd like us to check the plant itself, we'll arrange a visit.`,
+         `इस बिल से नहीं बता सकते — इसमें जनरेशन का भरोसेमंद आँकड़ा नहीं है। आप कहें तो प्लांट की जाँच के लिए विज़िट लगा देंगे।`]
+      : a.dx.some(d=>d.id==='GEN_BELOW_BASELINE')
+      ? [`Your generation this cycle is below your own recent level, so we'd rather check it than reassure you. We'll raise a visit.`,
+         `इस बार जनरेशन आपके सामान्य स्तर से कम है, इसलिए भरोसा दिलाने के बजाय जाँच कराना बेहतर है। विज़िट लगाई जा रही है।`]
+      : [`Based on what this bill shows, we don't see an obvious sign of a generation problem — your plant made <b>${a.gen.current}</b> units, in line with your own recent months. A bill can't confirm plant health though, so if you want it checked we'll arrange a visit.`,
+         `इस बिल के आधार पर जनरेशन की कोई साफ़ दिक्कत नहीं दिखती — प्लांट ने <b>${a.gen.current}</b> यूनिट बनाईं, जो पिछले महीनों जैसी हैं। बिल से प्लांट की सेहत पक्की नहीं होती, इसलिए कहें तो विज़िट लगा देंगे।`]}];
+  $('qa').innerHTML=Q.map(x=>`<details><summary>${hi?x.q[1]:x.q[0]}</summary><div class="ans">${hi?x.a[1]:x.a[0]}</div></details>`).join('');
+}
+
+const HELPLINE='9830003000';
+/* Two actions, the same on every bill. The helpline is a real tel: link
+   rather than a button that looks live and isn't — it's the one thing
+   here that can actually do something without a backend. Where the bill
+   needs a liaison or a site visit, that routing is still decided and
+   still shown to the agent in the agent view; it just isn't offered to
+   the customer as a button that nothing is wired to yet. */
+function renderActs(a){
+  const hi=state.LANG==='hi';
+  const notClear = hi ? `अब भी साफ़ नहीं — ${HELPLINE} पर कॉल करें` : `Still not clear — reach us at ${HELPLINE}`;
+  $('acts').innerHTML=`<a class="primary" href="tel:${HELPLINE}">${notClear}</a>`
+    + `<button>${hi?'यह समझ आया':'This explained it'}</button>`;
+}
+
+function renderRail(a){
+  const b=a.bill,cls={HIGH:'g',MEDIUM:'a',LOW:'r'}[a.confidence];
+  $('conf').innerHTML=`<span class="badge ${cls}">${a.confidence} confidence</span>
+    <table class="kv" style="margin-top:11px">
+      <tr><td>Reconstruction Δ</td><td style="color:${a.delta===0?'var(--green)':'var(--amber)'}">${a.delta===null?'n/a':inr2(a.delta)}</td></tr>
+      <tr><td>Unit identity</td><td>${b.imp} − ${b.exportOffset} = ${b.imp-b.exportOffset}${b.imp-b.exportOffset===b.billedUnits?' ✓':' ✗'}</td></tr>
+      <tr><td>Generation</td><td>${a.gen.available?(a.genPlausible?'usable':'implausible ⚠'):'unavailable'}</td></tr>
+      <tr><td>Yield kWh/kWp/d</td><td>${a.yield?a.yield.toFixed(2):'—'}</td></tr>
+    </table>`
+    + (a.fails.length?`<div class="warn"><b>Checks that failed</b><br>${a.fails.join('<br>')}</div>`:'')
+    + (a.notes.length?`<div class="warn" style="background:var(--indigo-wash);border-color:#CBD5EE;color:var(--indigo)"><b>Noted on this bill</b><br>${a.notes.join('<br>')}</div>`:'');
+
+  $('kv').innerHTML=[['Consumer no.',b.cno],['Circle',b.city],['Sanctioned',b.kw.toFixed(2)+' kW'],
+    ['Solar agreement',b.agreement],['Bill period',b.bp.toFixed(2)+' ('+b.days+'d)'],
+    ['Import',b.imp],['Export',b.exp],['Export offset',b.exportOffset],['Bank opening',b.bankOpening],
+    ['Billed units',b.billedUnits],['Adjusted units',b.adjusted],['Total billed',a.totalUnits],
+    ['Generation',a.gen.available?a.gen.current:'—'],['Derived consumption',a.genPlausible?a.consumption:'—'],
+    ['Bill YoY box',`${b.yoy.label} ${b.yoy.p} → ${b.yoy.c}`],['Payable',inr(b.payable)]]
+    .map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+
+  const t=[`Open with the number they already trust: their bill says <b>${inr(b.payable)}</b> and we agree${a.delta===0?' to the paisa':''}.`];
+  if(a.genPlausible) t.push(`Correct the headline: their bill's usage box reads <b>${a.totalUnits}</b>, but the house actually used <b>${a.consumption}</b>. Solar covered <b>${a.gen.current}</b>.`);
+  else t.push(`Do not claim anything about plant health — this bill has no usable generation data.`);
+  t.push(`Lead with: <b>${a.dx[0].en_t}</b>.`);
+  if(b.yoy.p>0 && b.yoy.p<b.yoy.c) t.push(`Pre-empt the YoY box on their bill (${b.yoy.label} ${b.yoy.p} → ${b.yoy.c}) — it compares net units, not household usage.`);
+  $('talk').innerHTML=t.map(x=>`<li>${x}</li>`).join('');
+
+  const R=[['l1','Resolve at L1','Explanation only — no field work needed'],
+           ['liaison','Liasoning Manager','DISCOM adjustment or reading correction required'],
+           ['com','COM — site visit','Genuine generation concern'],
+           ['bill-expert','L1 Bill Expert','Low confidence — needs a human read']];
+  $('route').innerHTML=R.map(r=>`<button class="${r[0]===a.dx[0].route?'rec':''}">${r[1]}${r[0]===a.dx[0].route?' · suggested':''}<small>${r[2]}</small></button>`).join('');
+}
+
+module.exports = { render };

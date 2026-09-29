@@ -1,0 +1,69 @@
+const { reconstruct, yieldOf, YIELD_MAX } = require('./tariff.js');
+const { diagnose } = require('./diagnose.js');
+const { provenance } = require('./provenance.js');
+
+/* ============================================================
+   CONFIG
+   ============================================================ */
+const GENERATION_SOURCE='bill';   // 'bill' | 'backend' — see handover note 2
+
+/* ============================================================
+   GENERATION PROVIDER — the single seam for backend integration
+   ============================================================ */
+function genProvider(b){
+  if(GENERATION_SOURCE==='backend'){
+    /* replace with SSE-ID lookup against the SolarSquare backend */
+    return {available:false};
+  }
+  if(b.gen==null) return {available:false};
+  return {available:true, current:b.gen, history:b.hist.map(h=>({m:h.m,g:h.g}))};
+}
+
+/* ============================================================
+   ANALYSIS
+   ============================================================ */
+function analyse(b){
+  const G=genProvider(b), a={bill:b,gen:G};
+  a.billedUnits=b.billedUnits; a.adjusted=b.adjusted; a.totalUnits=b.totalUnits;
+  a.recon=reconstruct(b);
+
+  /* Read failures downgrade confidence. Bill anomalies do not — a replaced meter
+     is something to diagnose, not evidence that we misread the page. */
+  const fails=[], notes=[];
+  if(b.continuity===false) notes.push('Meter reading discontinuity — units span more than one period');
+  if(b.charges){
+    a.delta=Math.round((a.recon.total-b.charges.current)*100)/100;
+    if(Math.abs(a.delta)>1) fails.push('Reconstruction differs from printed bill by ₹'+a.delta.toFixed(2));
+  } else { a.delta=null; fails.push('Charge page not supplied — units verified, charge split cannot be'); }
+  const identityOk = b.continuity===false || (b.imp-b.exportOffset)===b.billedUnits || b.adjusted>0;
+  if(!identityOk) fails.push('Unit identity does not close');
+  a.confidence = fails.length===0 ? 'HIGH'
+               : (!identityOk || (a.delta!==null && Math.abs(a.delta)>20)) ? 'LOW' : 'MEDIUM';
+  a.fails=fails; a.notes=notes;
+
+  if(G.available){
+    a.yield=yieldOf(G.current,b.kw,b.days);
+    a.genPlausible=a.yield>0 && a.yield<=YIELD_MAX;
+    if(a.genPlausible){
+      a.consumption=G.current+b.imp-b.exp;
+      a.selfUse=G.current-b.exp;
+    }
+  }
+
+  const h=b.hist.filter(x=>!(x.i===0&&x.e===0&&x.g===0));
+  a.prev=b.hist[0]||null;
+  const l3=h.slice(0,3);
+  a.impMean3=l3.length?Math.round(l3.reduce((s,x)=>s+x.i,0)/l3.length):null;
+  if(a.genPlausible){
+    const gh=h.filter(x=>{const y=yieldOf(x.g,b.kw,30); return y>0&&y<=YIELD_MAX;});
+    a.consMean3=gh.length?Math.round(gh.slice(0,3).reduce((s,x)=>s+(x.g+x.i-x.e),0)/Math.min(3,gh.length)):null;
+    const yl=gh.map(x=>yieldOf(x.g,b.kw,30)).sort((p,q)=>p-q);
+    a.yieldMedian=yl.length?yl[Math.floor(yl.length/2)]:null;
+  }
+  a.zeroMonths=b.hist.filter(x=>x.i===0&&x.e===0&&x.g===0).map(x=>x.m);
+  a.dx=diagnose(a);
+  a.prov=provenance(a);
+  return a;
+}
+
+module.exports = { GENERATION_SOURCE, genProvider, analyse };

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+
+# Bill PDFs contain real customer names, addresses and consumer numbers.
+# Only fixtures/expected.json (the derived ground truth) is committed.
+fixtures/**/*.pdf
+E-Bills/
+
+# Local Netlify folder
+.netlify

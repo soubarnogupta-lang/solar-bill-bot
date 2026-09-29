@@ -1,0 +1,163 @@
+/* ============================================================
+   CLOSURE WRITEUP — a plain-text explanation an agent can send
+   to the customer as-is.
+
+   Plain text, not HTML: this gets pasted into WhatsApp and email,
+   where markup would arrive as literal angle brackets.
+
+   Every figure comes from the bill object or the provenance model,
+   so nothing here can state something the tool didn't establish.
+   Sections whose inputs are missing are omitted rather than filled
+   with hedged prose — a bill with no charge page simply doesn't get
+   a charge breakdown.
+
+   The tone rules are deliberate and load-bearing: nothing blames the
+   customer, nothing asserts MSEDCL made an error, and anything we
+   couldn't settle is named as unsettled rather than smoothed over.
+   ============================================================ */
+
+const stripTags = s => String(s).replace(/<[^>]*>/g,'');
+const wuNum = v => v==null ? '—' : v.toLocaleString('en-IN');
+const wuRs = v => v==null ? '—' : '₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const wuRs0 = v => v==null ? '—' : '₹'+Math.round(v).toLocaleString('en-IN');
+const wuDate = s => s ? s.replace(/-/g,'/') : '';
+
+const WU = {
+  en: {
+    subject: b => `Your MSEDCL bill for ${b.month} — explained`,
+    greet: 'Dear Customer,',
+    intro: b => `Here is a breakdown of your electricity bill for ${b.month}${b.cno&&b.cno!=='—'?` (consumer number ${b.cno})`:''}, covering a reading period of ${b.days} days.`,
+    hRecords: 'WHAT YOUR BILL RECORDS',
+    lImport: 'Units taken from the grid (Import)',
+    lExport: 'Units sent to the grid (Export)',
+    lGen: 'Units your solar generated',
+    lPayable: 'Amount payable',
+    hNet: 'HOW YOUR SOLAR UNITS WERE ADJUSTED',
+    net: (imp,adj,billed) => `MSEDCL does not bill your solar export separately — it sets those units off against what you drew from the grid. Against ${wuNum(imp)} units taken from the grid, ${wuNum(adj)} units of export were adjusted, so you were billed for ${wuNum(billed)} units.`,
+    netHome: (gen,exp,self,imp,total) => `Of the ${wuNum(gen)} units your solar generated, ${wuNum(exp)} went to the grid and ${wuNum(self)} were used directly in your home. Adding the ${wuNum(imp)} units drawn from the grid, your home used about ${wuNum(total)} units in total. This is a different figure from the units you were billed for, because billing nets export against import.`,
+    hCharges: 'HOW THE CHARGES ADD UP',
+    cFixed: 'Fixed charge', cEnergy: u=>`Energy charge (${wuNum(u)} units, at the slab rates on your bill)`,
+    cWheel: u=>`Wheeling charge (${wuNum(u)} × ₹1.60)`, cFuel: 'Fuel adjustment charge',
+    cDuty: 'Electricity duty (16%)', cThis: "This cycle's charge",
+    cRound: 'Rounding to the nearest ₹10', cArrearsDue: 'Add: other charges on your account',
+    cArrearsCredit: 'Less: credit adjusted on your account', cTotal: 'Total payable',
+    matched: "This matches the charge printed on your bill exactly, to the paisa.",
+    hPay: 'WHEN TO PAY',
+    pEarly: (d,a,s)=>`If paid by ${d}: ${a} (a saving of ${s})`,
+    pDue: (d,a)=>`Amount due by ${d}: ${a}`,
+    pLate: (d,a,f)=>`If paid after ${d}: ${a} (includes a late payment charge of ${f})`,
+    hWhy: 'WHY YOUR BILL IS THIS AMOUNT',
+    hVerify: 'WHAT WE COULD NOT CONFIRM FROM THE BILL ALONE',
+    hNote: 'PLEASE NOTE',
+    noteProv: 'The figures listed above as recorded on your bill are exactly as MSEDCL printed them. The charge breakdown is our own calculation from those figures, shown openly so you can check the arithmetic yourself.',
+    noteDiscom: 'Electricity billing and bill generation are handled by MSEDCL, not by SolarSquare. If you believe there is an error in this bill, the way to have it verified and corrected is to raise a formal complaint with MSEDCL — we will gladly help you do that.',
+    close: 'If anything above is unclear, please call us on 9830003000 and we will talk you through it.',
+    sign: 'Warm regards,\nSolarSquare',
+  },
+  hi: {
+    subject: b => `${b.month} का आपका MSEDCL बिल — समझाया हुआ`,
+    greet: 'प्रिय ग्राहक,',
+    intro: b => `${b.month} के आपके बिजली बिल का ब्यौरा नीचे दिया है${b.cno&&b.cno!=='—'?` (ग्राहक क्रमांक ${b.cno})`:''}। यह ${b.days} दिन की रीडिंग अवधि का है।`,
+    hRecords: 'आपके बिल में क्या दर्ज है',
+    lImport: 'ग्रिड से ली गई यूनिट (इम्पोर्ट)',
+    lExport: 'ग्रिड को भेजी गई यूनिट (एक्सपोर्ट)',
+    lGen: 'आपके सोलर से बनी यूनिट',
+    lPayable: 'देय राशि',
+    hNet: 'आपकी सोलर यूनिट कैसे समायोजित हुईं',
+    net: (imp,adj,billed) => `MSEDCL आपके सोलर एक्सपोर्ट का अलग भुगतान नहीं करती — वह उन यूनिट को आपकी ली गई यूनिट में से घटा देती है। ग्रिड से ली गई ${wuNum(imp)} यूनिट में से ${wuNum(adj)} यूनिट एक्सपोर्ट समायोजित हुईं, इसलिए आपका बिल ${wuNum(billed)} यूनिट का बना।`,
+    netHome: (gen,exp,self,imp,total) => `आपके सोलर से बनी ${wuNum(gen)} यूनिट में से ${wuNum(exp)} ग्रिड को गईं और ${wuNum(self)} सीधे घर में इस्तेमाल हुईं। इसमें ग्रिड से ली गई ${wuNum(imp)} यूनिट जोड़ें तो आपके घर ने कुल लगभग ${wuNum(total)} यूनिट इस्तेमाल कीं। यह संख्या बिल वाली यूनिट से अलग है, क्योंकि बिल में एक्सपोर्ट को इम्पोर्ट में से घटाया जाता है।`,
+    hCharges: 'चार्ज कैसे जुड़े',
+    cFixed: 'स्थिर आकार', cEnergy: u=>`वीज आकार (${wuNum(u)} यूनिट, बिल पर छपी स्लैब दरों पर)`,
+    cWheel: u=>`वहन आकार (${wuNum(u)} × ₹1.60)`, cFuel: 'इंधन समायोजन आकार',
+    cDuty: 'वीज शुल्क (16%)', cThis: 'इस चक्र का चार्ज',
+    cRound: 'निकटतम ₹10 पर पूर्णांकन', cArrearsDue: 'जोड़: आपके खाते के अन्य चार्ज',
+    cArrearsCredit: 'घटाव: आपके खाते से समायोजित जमा', cTotal: 'कुल देय',
+    matched: 'यह आपके बिल पर छपे चार्ज से पूरी तरह, पैसे तक मेल खाता है।',
+    hPay: 'कब तक भरें',
+    pEarly: (d,a,s)=>`${d} तक भरने पर: ${a} (${s} की बचत)`,
+    pDue: (d,a)=>`${d} तक देय राशि: ${a}`,
+    pLate: (d,a,f)=>`${d} के बाद भरने पर: ${a} (इसमें ${f} विलंब शुल्क शामिल है)`,
+    hWhy: 'आपका बिल इतना क्यों है',
+    hVerify: 'जो सिर्फ़ बिल से पक्का नहीं हो सका',
+    hNote: 'ध्यान दें',
+    noteProv: 'ऊपर जो आँकड़े बिल में दर्ज बताए गए हैं, वे ठीक वैसे ही हैं जैसे MSEDCL ने छापे हैं। चार्ज का ब्यौरा उन्हीं आँकड़ों से की गई हमारी गणना है, जो खुले तौर पर दिखाई गई है ताकि आप खुद हिसाब जाँच सकें।',
+    noteDiscom: 'बिजली की बिलिंग और बिल बनाने का काम MSEDCL करती है, SolarSquare नहीं। अगर आपको लगता है कि इस बिल में कोई ग़लती है, तो उसे जँचवाने और सुधरवाने का रास्ता MSEDCL में औपचारिक शिकायत दर्ज कराना है — इसमें हम आपकी ख़ुशी से मदद करेंगे।',
+    close: 'ऊपर कुछ भी स्पष्ट न हो तो कृपया हमें 9830003000 पर कॉल करें, हम समझा देंगे।',
+    sign: 'सादर,\nSolarSquare',
+  },
+};
+
+function writeup(a, lang){
+  const b=a.bill, R=a.recon, t=b.terms||{}, W=WU[lang==="hi"?"hi":"en"], out=[];
+  const bullet = s => '• '+s;
+  const money = (label,v) => bullet(label+': '+wuRs(v));
+
+  out.push(W.subject(b), '', W.greet, '', W.intro(b), '');
+
+  out.push(W.hRecords);
+  out.push(bullet(`${W.lImport}: ${wuNum(b.imp)}`));
+  out.push(bullet(`${W.lExport}: ${wuNum(b.exp)}`));
+  if(a.gen.available && a.genPlausible) out.push(bullet(`${W.lGen}: ${wuNum(b.gen)}`));
+  out.push(bullet(`${W.lPayable}: ${wuRs0(b.payable)}${t.dueDate?`, ${lang==='hi'?'देय':'due by'} ${wuDate(t.dueDate)}`:''}`));
+  out.push('');
+
+  out.push(W.hNet, W.net(b.imp, b.exportOffset, a.totalUnits));
+  if(a.genPlausible) out.push('', W.netHome(b.gen, b.exp, a.selfUse, b.imp, a.consumption));
+  out.push('');
+
+  if(b.charges){
+    out.push(W.hCharges);
+    out.push(money(W.cFixed, R.fixed));
+    out.push(money(W.cEnergy(a.totalUnits), R.energy));
+    out.push(money(W.cWheel(a.totalUnits), R.wheeling));
+    out.push(money(W.cFuel, R.fuel));
+    out.push(money(W.cDuty, R.duty));
+    out.push(money(W.cThis, R.total));
+    /* Sign the adjustment explicitly: "Credit ₹71.24" between a charge
+       and a total reads as though it were being added. */
+    const arr=b.charges.arrears;
+    if(Math.abs(arr)>1){
+      const isRounding=Math.abs(arr)<=5;
+      out.push(bullet((isRounding?W.cRound:(arr>0?W.cArrearsDue:W.cArrearsCredit))+': '
+        +(arr<0?'− ':'+ ')+wuRs(Math.abs(arr))));
+    }
+    out.push(money(W.cTotal, b.payable));
+    if(a.delta===0) out.push('', W.matched);
+    out.push('');
+  }
+
+  if(t.dueDate){
+    out.push(W.hPay);
+    if(t.promptAmount!=null) out.push(bullet(W.pEarly(wuDate(t.promptDate), wuRs0(t.promptAmount), wuRs0(t.rebate))));
+    out.push(bullet(W.pDue(wuDate(t.dueDate), wuRs0(b.payable))));
+    if(t.afterDue!=null) out.push(bullet(W.pLate(wuDate(t.dueDate), wuRs0(t.afterDue), wuRs0(t.lateFee))));
+    out.push('');
+  }
+
+  /* The headline reason, plus any second reason that is a real cost
+     driver — not the standing notes that appear on every bill. */
+  const reasons=a.dx.filter(d=>d.id!=='CHARGE_FLOOR').slice(0,2);
+  if(reasons.length){
+    out.push(W.hWhy);
+    /* Each reason keeps its heading. Two explanations can quote
+       percentages from different comparisons — household usage in one,
+       billed units in another — and run together without their headings
+       they read as if they contradict each other. */
+    reasons.forEach((d,i)=>{
+      if(i) out.push('');
+      out.push(stripTags(lang==='hi'?d.hi_t:d.en_t)+'. '+stripTags(lang==='hi'?d.hi:d.en));
+    });
+    out.push('');
+  }
+
+  if(a.prov.verify.length){
+    out.push(W.hVerify);
+    a.prov.verify.forEach(v=>out.push(bullet(stripTags(lang==='hi'?v.hi:v.en))));
+    out.push('');
+  }
+
+  out.push(W.hNote, W.noteProv, '', W.noteDiscom, '', W.close, '', W.sign);
+  return out.join('\n');
+}
+
+module.exports = { writeup };

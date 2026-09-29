@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "solar-bill-explainer",
+      "runtimeExecutable": "C:/Users/user/AppData/Local/Programs/Python/Python314/python.exe",
+      "runtimeArgs": ["serve.py", "--no-browser"],
+      "port": 8000
+    }
+  ]
+}

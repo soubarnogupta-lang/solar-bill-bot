@@ -1,0 +1,32 @@
+### Solar Bill Bot — Netlify deploy config
+#
+# The whole app is one self-contained file in dist/. There is no build
+# step to run here: `node build.js` produces dist/index.html locally and
+# that directory is what gets published.
+
+[build]
+  publish = "dist"
+  # Only used if the site is later connected to a Git repo. dist/ is
+  # gitignored, so a Git-connected deploy has to rebuild it; a direct
+  # upload of dist/ ignores this line entirely.
+  command = "node build.js"
+
+# No backend, and bills are parsed entirely in the visitor's browser —
+# nothing is uploaded. These headers are about the page itself.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # The tool shows customer billing figures; it should never be framed
+    # by another site.
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    # Don't leak the tool's URL to the CDN or font host on outbound requests.
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
+
+# index.html must never be served stale — a fix shipped to the team has
+# to reach them on their next reload, not after a cache expiry.
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache, must-revalidate"

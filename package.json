@@ -1,0 +1,14 @@
+{
+  "name": "solar-bill-explainer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Solar Bill Explainer — reads an MSEDCL bill PDF, rebuilds it arithmetically, explains it. Ships as a single self-contained dist/index.html.",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test",
+    "serve": "python serve.py"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "3.11.174"
+  }
+}
