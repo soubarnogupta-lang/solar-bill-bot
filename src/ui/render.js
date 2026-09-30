@@ -223,7 +223,7 @@ function selectWriteup(){
    they are what would make this file a customer-data store rather than
    a bug report, and none of them help fix anything.
 ------------------------------------------------------------------- */
-const REMARKS_ENDPOINT=null;
+const REMARKS_ENDPOINT='https://script.google.com/macros/s/AKfycbwIuBT5WIoZLsOytVSxwERQ2Z1g_fU45vjEmmn2A4aTtL5LJaQpUyQi6gFCUew75m58yQ/exec';
 const REMARKS_KEY='sbb.remarks.v1';
 
 function loadRemarks(){
@@ -254,8 +254,15 @@ function saveRemark(){
        web app doesn't answer OPTIONS — every remark would fail to send
        while still looking fine on screen. text/plain is a "simple
        request", so it goes straight through; the script parses the body
-       as JSON at the other end. */
-    fetch(REMARKS_ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(entry)})
+       as JSON at the other end.
+
+       no-cors because Apps Script sends no Access-Control-Allow-Origin,
+       so the reply is unreadable either way. Saying so explicitly keeps
+       a harmless CORS error out of the agent's console. It does mean a
+       failed send can't be detected — which is why the remark is written
+       to localStorage first, and why "Download all" still exists. */
+    fetch(REMARKS_ENDPOINT,{method:'POST',mode:'no-cors',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(entry)})
       .catch(()=>{ /* kept locally regardless; the download is the backstop */ });
   }
   ta.value=''; btn.textContent=l.rmSaved; btn.classList.add('ok');
