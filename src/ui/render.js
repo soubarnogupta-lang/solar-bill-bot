@@ -67,7 +67,16 @@ function gloss(a){
 function renderChange(a){
   const b=a.bill,p=a.prev;
   if(!p){$('sec-chg').style.display='none';return} $('sec-chg').style.display='';
-  const pc=(c,q)=>{if(q===0||q==null||c==null)return['—','flat'];const d=Math.round((c/q-1)*100);return[(d>0?'+':'')+d+'%',d>4?'up':d<-4?'down':'flat']};
+  /* A percentage off a near-empty month is noise dressed as a finding:
+     one real bill showed "+41100%" against a previous month that had
+     recorded 1 unit of generation. Both figures are still shown side by
+     side, so nothing is hidden — only the meaningless ratio is. */
+  const PCT_MIN_BASE=10;
+  const pc=(c,q)=>{
+    if(q==null||c==null||q<PCT_MIN_BASE) return['—','flat'];
+    const d=Math.round((c/q-1)*100);
+    return[(d>0?'+':'')+d+'%',d>4?'up':d<-4?'down':'flat'];
+  };
   const pu=p.i-p.e, hi=state.LANG==='hi';
   const R=[[hi?'सोलर जनरेशन':'Solar generation', a.genPlausible?a.gen.current:null, a.genPlausible?p.g:null],
            [hi?'ग्रिड से लीं':'Taken from grid', b.imp, p.i],

@@ -130,7 +130,7 @@ function diagnose(a){
      reading, where the import figure itself isn't a clean signal. */
   const genDrop = a.genPlausible && a.yieldMedian && a.yield<.85*a.yieldMedian;
   let genDrivesImport=false;
-  if(genDrop && a.impMean3 && !followsZeroMonth){
+  if(genDrop && a.impBaselineOk && !followsZeroMonth){
     const impGr=Math.round((b.imp/a.impMean3-1)*100);
     const consGr=a.consMean3?Math.round((a.consumption/a.consMean3-1)*100):null;
     if(impGr>=15 && (consGr===null||consGr<10)){
@@ -147,7 +147,7 @@ function diagnose(a){
      generation cycle where consumption *also* genuinely grew must still
      get this rule, not be silently dropped just because generation was
      also low. */
-  if(a.genPlausible && a.consMean3 && !genDrivesImport && !followsZeroMonth){
+  if(a.genPlausible && a.consBaselineOk && !genDrivesImport && !followsZeroMonth){
     const gr=Math.round((a.consumption/a.consMean3-1)*100);
     if(gr>=15) out.push({id:'CONSUMPTION_GROWTH',sev:'b',route:'l1',
       en_t:'Your home used more electricity this cycle', hi_t:'इस बार आपके घर ने ज़्यादा बिजली इस्तेमाल की',
@@ -165,7 +165,7 @@ function diagnose(a){
     en:`Your solar sent <b>${b.exp}</b> of its <b>${a.gen.current}</b> units to the grid, and you still drew <b>${b.imp}</b> units back. That pattern means most of your usage happens after dark, when solar can't help. Running the washing machine, geyser or pump during daylight would cut this bill directly.`,
     hi:`सोलर की <b>${a.gen.current}</b> में से <b>${b.exp}</b> यूनिट ग्रिड में गईं, और आपने <b>${b.imp}</b> यूनिट वापस लीं। इसका मतलब ज़्यादातर इस्तेमाल रात में होता है। वॉशिंग मशीन, गीज़र या पंप दिन में चलाने से यह बिल सीधे घटेगा।`});
 
-  if(!a.genPlausible && a.impMean3 && !followsZeroMonth){
+  if(!a.genPlausible && a.impBaselineOk && !followsZeroMonth){
     const gr=Math.round((b.imp/a.impMean3-1)*100);
     if(gr>=15) out.push({id:'IMPORT_GROWTH',sev:'b',route:'l1',
       en_t:'You drew more from the grid this cycle', hi_t:'इस बार आपने ग्रिड से ज़्यादा बिजली ली',

@@ -104,6 +104,44 @@ test('a genuinely large credit still headlines', () => {
 });
 
 /*
+ * Reported from the MH pilot: a newly commissioned plant's bill compared
+ * 486 units against a "recent average of 15" and reported up 3140%, with
+ * the change table showing +41100% for generation. The baseline was a
+ * single prior month recording 1 unit of generation — a plant not yet
+ * running, or a meter not yet read. The plausibility check only guarded
+ * the upper bound, so a yield of 0.01 counted as a usable baseline.
+ */
+test('does not build a baseline out of a month the plant was not running', () => {
+  const a = analyse(baseBill({
+    gen:412, imp:236, exp:162, exportOffset:162, billedUnits:74, totalUnits:74,
+    hist:[{m:'2026-08',i:61,e:47,g:1}],      // yield 0.01 — a non-reading
+  }));
+  assert.equal(a.consMean3, null,
+    'a month with effectively no generation cannot stand in for a normal one');
+  assert.ok(!a.dx.some(d=>d.id==='CONSUMPTION_GROWTH'),
+    'with no usable baseline there is no growth to report — "up 3140%" is noise, not a finding');
+});
+
+test('still uses a genuinely low but real month as a baseline', () => {
+  const a = analyse(baseBill({
+    gen:700, imp:200, exp:400, exportOffset:0, billedUnits:200, totalUnits:200,
+    // yield 1.0 — low for a 5 kW plant but a real reading, not a blank
+    hist:[{m:'2026-07',i:100,e:60,g:150},{m:'2026-06',i:100,e:60,g:150},{m:'2026-05',i:100,e:60,g:150}],
+  }));
+  assert.ok(a.consMean3 != null, 'a weak month is still a month — only non-readings are excluded');
+});
+
+test('will not state a percentage against a baseline too small to carry one', () => {
+  const a = analyse(baseBill({
+    gen:300, imp:250, exp:150, exportOffset:150, billedUnits:100, totalUnits:100,
+    // real readings, but a tiny household: a 20-unit base cannot support a percentage
+    hist:[{m:'2026-07',i:12,e:4,g:12},{m:'2026-06',i:12,e:4,g:12},{m:'2026-05',i:12,e:4,g:12}],
+  }));
+  assert.ok(!a.dx.some(d=>d.id==='CONSUMPTION_GROWTH'||d.id==='IMPORT_GROWTH'),
+    'percentages off a very small base are unstable and read as a defect');
+});
+
+/*
  * MSEDCL rounds the final payable to the nearest ₹10, so a gap of a few
  * rupees between the payable and this cycle's charge is the rounding
  * itself. A real bill (00_09_26_Mahavitaran) was headlining "Part of this

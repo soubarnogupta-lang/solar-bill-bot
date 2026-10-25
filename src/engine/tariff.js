@@ -6,6 +6,15 @@ const SLABS=[[100,3.96],[200,10.80],[200,15.03],[500,17.53],[Infinity,17.53]];
 const FAC_A=[[100,.200],[200,.400],[200,.550],[500,.600],[Infinity,.600]];
 const FAC_B=[[100,.150],[200,.250],[200,.350],[500,.400],[Infinity,.400]];
 const WHEEL=1.60, FIXED=140, DUTY=.16, YIELD_MAX=6.5;
+/* Floor for treating a past month as a usable comparison baseline. A real
+   plant, even a shaded or underperforming one, clears this comfortably —
+   typical months run 3-5. A whole month below it is a meter that wasn't
+   read or a plant that wasn't yet running, and averaging against it
+   produces nonsense: one real bill compared 486 units against a 15-unit
+   "recent average" built from a single 1-unit month and reported +3140%.
+   This governs only what counts as a baseline; diagnosing a low or
+   missing reading on the current cycle is handled separately. */
+const YIELD_MIN=0.5;
 
 function telescopic(units,slabs,bp){
   let rem=units,tot=0;
@@ -47,4 +56,4 @@ function reconstruct(b){
 }
 const yieldOf=(g,kw,days)=>g/(kw*days);
 
-module.exports = { SLABS, FAC_A, FAC_B, WHEEL, FIXED, DUTY, YIELD_MAX, telescopic, marginalRate, reconstruct, yieldOf, facOf, fixedOf, slabsOf };
+module.exports = { SLABS, FAC_A, FAC_B, WHEEL, FIXED, DUTY, YIELD_MAX, YIELD_MIN, telescopic, marginalRate, reconstruct, yieldOf, facOf, fixedOf, slabsOf };
