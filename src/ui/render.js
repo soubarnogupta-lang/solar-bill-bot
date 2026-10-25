@@ -33,7 +33,11 @@ function render(){
   const rows = a.genPlausible
     ? [['☀️','', l.made, 'Generation', a.gen.current],
        ['↗️','−', l.sent, 'Export', b.exp],
-       ['🏠','=', l.selfUse, 'Self Consumption', a.gen.current-b.exp],
+       /* "Self Consumption from Solar", not bare "Self Consumption":
+          customers read a 100-unit generation figure and expect all 100
+          to show as exported, so the row has to say where these units
+          came from, not just where they went. */
+       ['🏠','=', l.selfUse, 'Self Consumption from Solar', a.gen.current-b.exp],
        ['↘️','+', l.took, 'Import', b.imp],
        ['🏠','=', l.used, '', a.consumption]]
     : [['↗️','', l.sent, 'Export', b.exp],
@@ -49,7 +53,7 @@ function render(){
     <h3>${T(d,'t')}</h3><p>${T(d)}</p></div>`).join('');
 
   renderChange(a); renderLadder(a); renderRecon(a); renderPay(a); renderProv(a); renderWriteup(a);
-  renderPayHistory(a); renderRemarks(a); renderHist(a); renderQA(a); renderActs(a);
+  renderGlossary(); renderPayHistory(a); renderRemarks(a); renderHist(a); renderQA(a); renderActs(a);
   if(state.VIEW==='agent') renderRail(a);
 }
 
@@ -156,6 +160,19 @@ function renderPay(a){
   if(t.afterDue!=null)
     h+=row('late',`${l.payLate} <b>${d(t.dueDate)}</b>`,t.afterDue,`+${inr2(t.lateFee)} ${l.payExtra}`);
   $('pay').innerHTML=h+`<p class="hint">${l.payNote}</p>`;
+}
+
+/* Plain definitions of every charge line, placed straight after the
+   breakdown that uses them. Each carries the Marathi term MSEDCL prints,
+   so a customer can match the explanation to the words on their own
+   copy rather than to our translation of them. */
+function renderGlossary(){
+  const l=L[state.LANG];
+  $('h-gloss').textContent=l.gloss;
+  $('gloss').innerHTML=`<p class="gl-sub">${l.glossSub}</p>`
+    + l.glossary.map(([term,native,def])=>`<div class="glrow">
+        <div class="glt">${term}${state.LANG==='en'?` <span class="gln">${native}</span>`:''}</div>
+        <div class="gld">${def}</div></div>`).join('');
 }
 
 /* The bill's own payment rows. Shown on every bill, not only when a
