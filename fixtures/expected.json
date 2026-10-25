@@ -250,11 +250,11 @@
     "exp": 0,
     "gen": 0,
     "totalUnits": 25,
-    "payable": 260,
+    "payable": 0,
     "facVintage": "read",
     "adjusted": 0,
     "continuity": true,
-    "_note": "Near-zero cycle (25 units) — exercises the low end of the unit range. Also same PIN-prefix city fallback as nagpur-5kw-aug26.pdf (440034 -> Nagpur)."
+    "_note": "Payable corrected from 260 to 0. The page-1 payment box on this bill is blank because the account is ₹4,453.87 in credit and nothing is due (page 2's rounded total reads 0.00). The old frequency-based guess had picked 260.00 off page 2 at y=417 — a row inside the PAYMENT HISTORY block, i.e. a past receipt amount, presented as the amount owed. The 260 was recorded here as ground truth before that was understood. Near-zero cycle (25 units) — still exercises the low end of the unit range, and the PIN-prefix city fallback (440034 -> Nagpur)."
   },
   "18927.pdf": {
     "city": "Nagpur",
@@ -358,5 +358,23 @@
     "exportOffset": 224,
     "bankOpening": 0,
     "_note": "A real bill whose Generation row has no current/previous meter reading printed at all — only a lone '0' in the Consumption column, with the Current/Previous cells genuinely blank. The old unbounded 'everything to the right of the label, same y' search for the meter-reading row then wandered past the end of that near-empty row and picked up two unrelated numbers from the 12-month history grid (sitting at a coincidentally nearby y on the right side of the page), fabricating gen=333 out of that month's history IMP/EXP figures. Fixed by (a) bounding the row search to the meter table's own width via the printed 'Consumption' column header, and (b) requiring a genuine reading row to reconcile (consumption = (current-previous) x meter factor) before accepting it — except when previous=0, which legitimately means a meter change (see Maharashtra E Bill.pdf), not a bad row. gen now correctly comes back null, matching what the bill actually prints."
+  },
+  "nagpur-4kw-sep26-zero-due.pdf": {
+    "city": "Nagpur",
+    "kw": 4.0,
+    "month": "Sep 2026",
+    "bp": 1.03,
+    "days": 31,
+    "imp": 236,
+    "exp": 162,
+    "gen": 412,
+    "totalUnits": 74,
+    "payable": 0,
+    "facVintage": "read",
+    "adjusted": 0,
+    "continuity": true,
+    "exportOffset": 162,
+    "bankOpening": 0,
+    "_note": "Reported by the MH pilot: the page-1 payment box is blank because the account is in credit (page 2 shows a net credit of -2,151.97 and a rounded total of 0.00), so nothing is due. The old frequency-based payable guess picked the 5,800.00 SECURITY DEPOSIT printed on page 2 as the amount owed - nine times this cycle's real 640.95 charge - which then manufactured 5,159.05 of arrears and, with payment history in place, headlined as months of non-payment. Guard against all of that: payable must read 0 from page 2, arrears must stay negative (a credit), and the headline must be ZERO_PAYABLE."
   }
 }

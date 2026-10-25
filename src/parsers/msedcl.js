@@ -89,6 +89,22 @@ function dueBox(items){
            afterDue:amountBetween(d2.y,d2.y+40) };
 }
 
+/* The last row of page 2's charge summary — the bill's own rounded total
+   for this cycle. Read as the bottom-most figure of that right-hand
+   column rather than at a fixed y, since the block shifts between
+   templates.
+
+   This is NOT the same number as the payment box on page 1: where the
+   account carries arrears, page 1 shows the larger total owed and page 2
+   shows only this cycle. It is used solely as the fallback for bills
+   whose payment box prints no amount at all — and on those, there is by
+   definition nothing extra to add, which is why the box is blank. */
+function roundedPayable(items){
+  const col=items.filter(i=>i.p===2&&i.x>480&&i.y>138&&i.y<246&&/^-?[\d,]+\.\d{2}$/.test(i.s))
+                 .sort((u,v)=>u.y-v.y);
+  return col.length ? toNum(col[col.length-1].s) : null;
+}
+
 /* The prompt-payment line on page 2: a date and the discounted amount share
    a row, with the rebate itself printed just below. Anchored on that
    date/amount pairing for the same reason as dueBox(). */
@@ -370,29 +386,43 @@ function parseMSEDCL(items){
   hist.forEach((h,idx)=>{ const d=new Date(billDate.getFullYear(),billDate.getMonth()-1-idx,1);
     h.m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); });
 
-  /* payable. The bill's own payment box is the most authoritative source —
-     it's literally the figure the customer is asked to pay — so it's tried
-     before the barcode and well before counting how often a number appears.
-     Frequency was picking the prompt-payment (discounted) figure on bills
-     that carry one, understating what was actually owed. */
+  /* payable, from the bill's own figures only — never guessed.
+     1. the page-1 payment box: literally the figure the customer is asked
+        to pay, and the only one that includes arrears
+     2. the amount encoded in the payment barcode
+     3. page 2's rounded total for this cycle, for bills whose box prints
+        no amount at all
+
+     There used to be a fourth step that picked whichever currency-shaped
+     number appeared most often on the page. On a real bill whose box is
+     blank because nothing is due, that chose the ₹5,800 SECURITY DEPOSIT
+     as the amount payable — which then produced ₹5,159 of arrears out of
+     nothing and accused the customer of months of non-payment. A number
+     of roughly the right size is not evidence; if the bill doesn't state
+     an amount anywhere, failing is the only honest outcome. */
   const box=dueBox(items), prompt=promptRow(items);
   const plausible=v=>v!=null&&v>built.total*0.5&&v<built.total*10;
-  let payable=plausible(box&&box.amount)?box.amount:null;
+  let payable=plausible(box&&box.amount)?box.amount:null, payableSource=payable!==null?'box':null;
   const bc=text.match(/\d{40,}/g);
   if(payable===null&&bc) for(const s of bc){ const m=s.match(/\d{8}(\d{10})/); if(m){ const v=+m[1]/10;
-    if(v>50&&v<500000&&plausible(v)){ payable=v; break; } } }
+    if(v>50&&v<500000&&plausible(v)){ payable=v; payableSource='barcode'; break; } } }
   if(payable===null){
-    const freq={};
-    items.filter(i=>/^\d{3,6}\.00$/.test(i.s)).forEach(i=>{const v=toNum(i.s); freq[v]=(freq[v]||0)+1;});
-    /* payable can legitimately run well above the current-cycle charge —
-       unpaid arrears from earlier bills get added on top — so this only
-       guards against an incidental small number (a per-unit rate, a
-       security-deposit line) outscoring the real total by sheer count. */
-    const cands=Object.keys(freq).map(Number).filter(v=>v>built.total*0.5&&v<built.total*10)
-                  .sort((a,b)=>freq[b]-freq[a]);
-    payable=cands.length?cands[0]:Math.round(built.total);
+    /* A blank box means nothing was added on top, so this cycle's own
+       rounded total is the whole of it — including when that total is
+       zero because the account is in credit. Zero is a real answer here,
+       so it isn't held to the "at least half the computed charge" bound
+       the guesswork above needed. */
+    const rp=roundedPayable(items);
+    if(rp!=null && rp>=0 && rp<built.total*10){ payable=rp; payableSource='page2'; }
   }
-  diag.payable=payable;
+  /* Last resort: our own rebuild of this cycle, which only gets here
+     having already reconciled against the charge printed on the bill. It
+     is this cycle's charge and nothing more, so it cannot evidence
+     arrears — those are suppressed below rather than derived from a
+     figure the bill never stated. Still better than refusing to explain
+     a bill we can otherwise read completely. */
+  if(payable===null){ payable=Math.round(built.total); payableSource='reconstructed'; }
+  diag.payable=payable; diag.payableSource=payableSource;
   diag.dueBox=box;
 
   /* The payment terms, kept only where the bill itself prints them: the due
@@ -418,7 +448,10 @@ function parseMSEDCL(items){
      separate "arrears" line (no reliable English-language anchor for it
      on these bills); it's derived, which is exact as long as built.total
      itself reconciled against the bill's own current-cycle line above. */
-  const arrears=Math.round((payable-built.total)*100)/100;
+  /* Only a payable the bill actually stated can evidence arrears. When we
+     fell back to our own rebuild, payable and the charge are the same
+     number by construction, so any "gap" would be an artefact. */
+  const arrears = payableSource==='reconstructed' ? 0 : Math.round((payable-built.total)*100)/100;
 
   const cnos={}; (text.match(/\b\d{12}\b/g)||[]).forEach(c=>cnos[c]=(cnos[c]||0)+1);
   const cno=Object.keys(cnos).sort((a,b)=>cnos[b]-cnos[a])[0]||'—';

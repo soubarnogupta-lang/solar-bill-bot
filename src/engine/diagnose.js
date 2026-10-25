@@ -52,9 +52,21 @@ function diagnose(a){
      small is the rounding itself, not money owed — calling it "other
      charges on your account" would be inventing a story about ₹3. It's
      shown as its own rounding line in the charge breakdown instead. */
+  /* A zero payable is a real, common state — the account carries enough
+     credit to cover the cycle — and it's why such bills print a blank
+     amount. Said plainly here, because routing it through the arrears
+     wording produces "you had a credit of ₹640.95, so less is payable",
+     where the credit equals the charge by construction and the customer
+     is left guessing what they owe. */
+  const zeroPayable = b.payable===0;
+  if(zeroPayable) out.push({id:'ZERO_PAYABLE',sev:'g',route:'l1',
+    en_t:'Nothing is payable on this bill', hi_t:'इस बिल पर कुछ भी देय नहीं है',
+    en:`This cycle's charge of <b>₹${R.total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b> was covered by credit already on your account, so the amount due is <b>₹0</b>. That is why the amount box on your bill is blank — there is nothing to pay this time.`,
+    hi:`इस चक्र का <b>₹${R.total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b> का चार्ज आपके खाते में पहले से मौजूद जमा से पूरा हो गया, इसलिए देय राशि <b>₹0</b> है। इसीलिए बिल पर रकम का खाना खाली है — इस बार कुछ भरना नहीं है।`});
+
   const ROUNDING=5;
   let arrearsDx=null;
-  if(b.charges && Math.abs(b.charges.arrears)>ROUNDING){
+  if(!zeroPayable && b.charges && Math.abs(b.charges.arrears)>ROUNDING){
     const owed=b.charges.arrears>0, amt=Math.abs(b.charges.arrears).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),
           cur=R.total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
     /* When money is owed and the bill's own payment history shows nothing

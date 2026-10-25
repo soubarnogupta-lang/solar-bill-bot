@@ -113,12 +113,14 @@ function arrearsSyntheticItems(){
     // reconstruct(50 units, FAC-A, bp=1.00) = 496.48 exactly — this is
     // what makes the current cycle close.
     { s: '496.48', x: 0, x1: 40, y: 600, p: 1, h: 1000 },
-    // the real payable, printed three times (as MSEDCL bills do — due
-    // date box, GGN box, barcode-adjacent line) so it wins on frequency.
-    { s: '2996.00', x: 0, x1: 40, y: 620, p: 1, h: 1000 },
-    { s: '2996.00', x: 100, x1: 140, y: 640, p: 1, h: 1000 },
-    { s: '2996.00', x: 200, x1: 240, y: 660, p: 1, h: 1000 },
-    { s: '500.00', x: 0, x1: 40, y: 680, p: 1, h: 1000 }, // decoy, lower frequency
+    // The real payable, stated where the bill states it: the page-1
+    // payment box, between the bill date and the due date. It used to be
+    // scattered around the page to win on frequency instead, which was
+    // only ever a stand-in for reading the box.
+    { s: '11-08-2026', x: 523, x1: 570, y: 80.4, p: 1, h: 1000 },
+    { s: '2996.00', x: 535, x1: 570, y: 98.3, p: 1, h: 1000 },
+    { s: '01-09-2026', x: 523, x1: 570, y: 118.4, p: 1, h: 1000 },
+    { s: '500.00', x: 0, x1: 40, y: 680, p: 1, h: 1000 }, // decoy elsewhere on the page
   ];
 }
 
@@ -129,6 +131,62 @@ test('derives arrears from the gap between the real payable and the reconciled c
   assert.equal(bill.charges.current, 496.48, "this cycle's own charge must still reconcile exactly");
   assert.equal(bill.payable, 2996, 'payable must pick up the real total (2996.00), not fall back to our own 496.48');
   assert.equal(bill.charges.arrears, 2499.52, "arrears must be payable minus this cycle's own charge");
+});
+
+/*
+ * Regression test for a real bill whose payment box is blank because the
+ * account is in credit and nothing is due. The payable used to be
+ * guessed as whichever currency-shaped number appeared most often, which
+ * on that bill was the ₹5,800 SECURITY DEPOSIT — nine times the real
+ * charge. That then produced ₹5,159 of arrears out of nothing and, once
+ * payment history landed, accused the customer of months of non-payment.
+ * A number of roughly the right size is not evidence.
+ */
+function blankBoxItems(securityDeposit, roundedTotal){
+  const row = (label, y, curr, prev, mf, cons) => [
+    { s: label, x: 0, x1: 8, y, p: 1, h: 1000 },
+    { s: String(curr), x: 20, x1: 28, y, p: 1, h: 1000 },
+    { s: String(prev), x: 40, x1: 48, y, p: 1, h: 1000 },
+    { s: mf.toFixed(1), x: 60, x1: 68, y, p: 1, h: 1000 },
+    { s: String(cons), x: 80, x1: 88, y, p: 1, h: 1000 },
+  ];
+  return [
+    ...row('Import', 500, 300, 200, 1.0, 100),
+    ...row('Export', 520, 150, 100, 1.0, 50),
+    { s: '496.48', x: 0, x1: 40, y: 600, p: 1, h: 1000 },
+    // the payment box: dates present, amount genuinely absent
+    { s: '11-08-2026', x: 523, x1: 570, y: 80.4, p: 1, h: 1000 },
+    { s: '01-09-2026', x: 523, x1: 570, y: 118.4, p: 1, h: 1000 },
+    // page 2's charge summary, ending in the rounded total for this cycle
+    { s: '496.48', x: 519, x1: 548, y: 144.1, p: 2, h: 1000 },
+    { s: roundedTotal, x: 529, x1: 558, y: 232.6, p: 2, h: 1000 },
+    // the security deposit, printed further down page 2
+    { s: securityDeposit, x: 432, x1: 466, y: 338.5, p: 2, h: 1000 },
+  ];
+}
+
+test('does not mistake the security deposit for the amount payable when the box is blank', () => {
+  const items = [...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'), ...blankBoxItems('5800.00','0.00')];
+  const bill = parseMSEDCL(items);
+  assert.notEqual(bill.payable, 5800, 'the security deposit is not what the customer owes');
+  assert.equal(bill.payable, 0, "a blank box with a zero rounded total means nothing is due");
+  assert.equal(bill._diag.payableSource, 'page2');
+  assert.equal(bill.charges.arrears, -496.48, 'the gap is a credit covering the cycle, not money owed');
+});
+
+test('a zero payable is explained as nothing due, not as unpaid bills', () => {
+  const { analyse } = require('../src/engine/analyse.js');
+  const items = [...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'), ...blankBoxItems('5800.00','0.00')];
+  const a = analyse(parseMSEDCL(items));
+  assert.equal(a.dx[0].id, 'ZERO_PAYABLE');
+  assert.ok(!a.dx.some(d=>d.id==='PAYMENTS_LAPSED'||d.id==='ARREARS_DUE'),
+    'a bill with nothing to pay must never be presented as one with money owed');
+});
+
+test('a blank box with a real rounded total still reads that total', () => {
+  const items = [...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'), ...blankBoxItems('5800.00','1,240.00')];
+  const bill = parseMSEDCL(items);
+  assert.equal(bill.payable, 1240, 'page 2 carries this cycle\'s total when page 1 does not');
 });
 
 /*
