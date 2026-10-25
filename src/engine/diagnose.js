@@ -1,5 +1,5 @@
 const { WHEEL, DUTY, marginalRate, reconstruct, facOf, fixedOf } = require('./tariff.js');
-const { mLabel } = require('../util.js');
+const { mLabel, niceDate, inr0 } = require('../util.js');
 
 /* ============================================================
    DIAGNOSIS RULES — ordered. First match is the headline.
@@ -57,7 +57,16 @@ function diagnose(a){
   if(b.charges && Math.abs(b.charges.arrears)>ROUNDING){
     const owed=b.charges.arrears>0, amt=Math.abs(b.charges.arrears).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),
           cur=R.total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-    arrearsDx = owed ? {id:'ARREARS_DUE',sev:'a',route:'l1',
+    /* When money is owed and the bill's own payment history shows nothing
+       came in for months, that gap IS the explanation — and the bill
+       prints the date, so it can be said outright instead of offering
+       "unpaid dues or a one-time fee" as a guess between two options. */
+    const lapsed = owed && a.pay && a.pay.available && a.pay.monthsSince!=null && a.pay.monthsSince>=3;
+    arrearsDx = lapsed ? {id:'PAYMENTS_LAPSED',sev:'a',route:'l1',
+      en_t:'Unpaid bills from earlier months are being carried forward', hi_t:'पिछले महीनों के बिना भरे बिल इसमें जुड़ते आ रहे हैं',
+      en:`Your last recorded payment was <b>₹${inr0(a.pay.last.amount)}</b> on <b>${niceDate(a.pay.last.date)}</b> — about <b>${a.pay.monthsSince} months</b> before this bill. This cycle's own charge is <b>₹${cur}</b>; the remaining <b>₹${amt}</b> is the balance carried forward since then, not new usage.`,
+      hi:`आपका आख़िरी दर्ज भुगतान <b>₹${inr0(a.pay.last.amount)}</b> था, <b>${niceDate(a.pay.last.date)}</b> को — इस बिल से लगभग <b>${a.pay.monthsSince} महीने</b> पहले। इस चक्र का अपना चार्ज <b>₹${cur}</b> है; बाकी <b>₹${amt}</b> तब से आगे बढ़ता आया बकाया है, नया इस्तेमाल नहीं।`}
+    : owed ? {id:'ARREARS_DUE',sev:'a',route:'l1',
       en_t:'Part of this bill is not this cycle\'s usage', hi_t:'इस बिल का कुछ हिस्सा इस चक्र के इस्तेमाल का नहीं है',
       en:`This cycle's own charge is <b>₹${cur}</b>. The rest — <b>₹${amt}</b> — is other charges on your account, such as unpaid dues from earlier bills or a one-time fee, not new usage. Send us the bill and we'll help you see exactly what it's for.`,
       hi:`इस चक्र का अपना चार्ज <b>₹${cur}</b> है। बाकी <b>₹${amt}</b> आपके खाते के अन्य चार्ज हैं — जैसे पुराना बकाया या कोई एक बार का शुल्क — नया इस्तेमाल नहीं। बिल भेजिए, हम बताएँगे कि यह किस लिए है।`}

@@ -20,6 +20,34 @@ function genProvider(b){
 }
 
 /* ============================================================
+   PAYMENT HISTORY — when money actually came in.
+
+   A bill can read as unexplainably high purely because earlier bills
+   went unpaid. This cycle's own figures can't show that; the payment
+   rows can. Everything here is derived from dates printed on the bill,
+   measured against the bill's own date rather than today's — the same
+   bill must explain itself the same way whenever it's opened.
+   ============================================================ */
+const DMY=/^(\d{2})-(\d{2})-(\d{4})$/;
+function parseDMY(s){
+  const m=DMY.exec(s||''); if(!m) return null;
+  const d=new Date(+m[3], +m[2]-1, +m[1]);
+  return isNaN(d) ? null : d;
+}
+function paymentSummary(b){
+  const rows=(b.payments||[]).map(p=>({...p, d:parseDMY(p.date)})).filter(p=>p.d);
+  if(!rows.length) return {available:false, rows:[]};
+  rows.sort((x,y)=>y.d-x.d);                      // most recent first
+  const last=rows[0];
+  /* Measure against the bill's own date so the explanation doesn't drift
+     as the bill ages. Fall back to the reading date, then the due date. */
+  const ref=parseDMY(b.terms&&b.terms.billDate) || parseDMY(b.terms&&b.terms.dueDate);
+  const monthsSince = ref ? Math.max(0, Math.round((ref-last.d)/(30.44*86400000))) : null;
+  const total=Math.round(rows.reduce((s,p)=>s+p.amount,0));
+  return {available:true, rows, last, monthsSince, total, count:rows.length};
+}
+
+/* ============================================================
    ANALYSIS
    ============================================================ */
 function analyse(b){
@@ -61,6 +89,7 @@ function analyse(b){
     a.yieldMedian=yl.length?yl[Math.floor(yl.length/2)]:null;
   }
   a.zeroMonths=b.hist.filter(x=>x.i===0&&x.e===0&&x.g===0).map(x=>x.m);
+  a.pay=paymentSummary(b);
   a.dx=diagnose(a);
   a.prov=provenance(a);
   return a;

@@ -2,7 +2,7 @@ const { state } = require('./state.js');
 const { $, inr, inr2, T } = require('./dom.js');
 const { analyse } = require('../engine/analyse.js');
 const { reconstruct, marginalRate, YIELD_MAX, yieldOf, facOf, fixedOf } = require('../engine/tariff.js');
-const { mLabel } = require('../util.js');
+const { mLabel, niceDate } = require('../util.js');
 const { L } = require('../copy/index.js');
 const { writeup } = require('../engine/writeup.js');
 const { remarkContext } = require('../engine/remark.js');
@@ -49,7 +49,7 @@ function render(){
     <h3>${T(d,'t')}</h3><p>${T(d)}</p></div>`).join('');
 
   renderChange(a); renderLadder(a); renderRecon(a); renderPay(a); renderProv(a); renderWriteup(a);
-  renderRemarks(a); renderHist(a); renderQA(a); renderActs(a);
+  renderPayHistory(a); renderRemarks(a); renderHist(a); renderQA(a); renderActs(a);
   if(state.VIEW==='agent') renderRail(a);
 }
 
@@ -147,6 +147,22 @@ function renderPay(a){
   if(t.afterDue!=null)
     h+=row('late',`${l.payLate} <b>${d(t.dueDate)}</b>`,t.afterDue,`+${inr2(t.lateFee)} ${l.payExtra}`);
   $('pay').innerHTML=h+`<p class="hint">${l.payNote}</p>`;
+}
+
+/* The bill's own payment rows. Shown on every bill, not only when a
+   lapse is the headline — an agent looking at a high bill wants to see
+   when money last came in regardless of whether the rule fired. */
+function renderPayHistory(a){
+  const p=a.pay, l=L[state.LANG];
+  if(!p||!p.available){ $('sec-ph').style.display='none'; return } $('sec-ph').style.display='';
+  $('h-ph').textContent=l.ph;
+  const stale=p.monthsSince!=null && p.monthsSince>=3;
+  const rows=p.rows.map((r,i)=>`<div class="phrow${i===0?' last':''}">
+      <span class="phd">${niceDate(r.date)}</span><span class="pha">${inr(r.amount)}</span></div>`).join('');
+  $('ph').innerHTML=`<p class="ph-sub">${l.phSub}</p>`
+    + `<div class="ph-head"><span>${l.phDate}</span><span>${l.phPaid}</span></div>` + rows
+    + (p.monthsSince!=null
+        ? `<p class="hint${stale?' warn':''}">${stale?l.phGap(p.monthsSince):l.phLast(p.monthsSince)}</p>` : '');
 }
 
 /* Separates what the bill states from what we derived from it, and from

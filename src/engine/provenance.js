@@ -42,6 +42,9 @@ function provenance(a){
   if(t.dueDate) B('Due date','देय तारीख़',t.dueDate.replace(/-/g,'/'));
   if(t.afterDue!=null) B('Payable after the due date','देय तारीख़ के बाद देय',pvRs0(t.afterDue));
   if(t.promptAmount!=null) B('Payable if paid early','जल्दी भरने पर देय',pvRs0(t.promptAmount));
+  if(a.pay && a.pay.available)
+    B('Last payment recorded','आख़िरी दर्ज भुगतान',
+      pvRs0(a.pay.last.amount)+' · '+a.pay.last.date.replace(/-/g,'/'));
   if(b.slabs) B('Energy rates per slab','हर स्लैब का एनर्जी रेट',b.slabs.map(s=>s[1]).join(' / '));
   if(b.facTable) B('Fuel adjustment rates','इंधन समायोजन दरें',b.facTable.map(s=>s[1]).join(' / '));
 
@@ -60,6 +63,10 @@ function provenance(a){
     'payable after due date − amount payable','देय तारीख़ के बाद − देय राशि');
   if(t.rebate!=null) O('Early-payment saving','जल्दी भरने पर बचत',pvRs0(t.rebate),
     'amount payable − early-payment amount','देय राशि − जल्दी भरने की राशि');
+  if(a.pay && a.pay.available && a.pay.monthsSince!=null)
+    O('Time since last payment','आख़िरी भुगतान को कितना समय',
+      a.pay.monthsSince+(a.pay.monthsSince===1?' month':' months'),
+      "bill date − last receipt date","बिल की तारीख़ − आख़िरी रसीद की तारीख़");
   if(b.charges && Math.abs(b.charges.arrears)>5)
     O(b.charges.arrears>0?'Charges beyond this cycle':'Credit on the account',
       b.charges.arrears>0?'इस चक्र से अलग चार्ज':'खाते में जमा',pvRs(Math.abs(b.charges.arrears)),

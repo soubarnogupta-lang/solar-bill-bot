@@ -431,6 +431,57 @@ test('reads the payable from the bill\'s payment box, not the prompt-payment dis
   assert.equal(bill.terms.rebate, 20, 'the rebate is what the customer actually saves against the amount due');
 });
 
+/*
+ * The PAYMENT HISTORY block. Anchored on the printed "PAID"/"RECEIPT"
+ * headers rather than coordinates: the column's x varies by template
+ * (498, 517 and 529 all appear on real bills), so anything fixed would
+ * read one layout and silently return nothing on another.
+ */
+function paymentHistoryItems(paidX){
+  return [
+    { s: 'PAYMENT', x: paidX - 59, x1: paidX - 25, y: 356.2, p: 2, h: 1000 },
+    { s: 'HISTORY', x: paidX - 28, x1: paidX - 2, y: 356.2, p: 2, h: 1000 },
+    { s: 'RECEIPT', x: paidX - 76, x1: paidX - 51, y: 367.0, p: 2, h: 1000 },
+    { s: 'DATE', x: paidX - 51, x1: paidX - 30, y: 367.0, p: 2, h: 1000 },
+    { s: 'PAID', x: paidX, x1: paidX + 22, y: 367.0, p: 2, h: 1000 },
+    { s: '06-04-2026', x: paidX - 77, x1: paidX - 35, y: 377.2, p: 2, h: 1000 },
+    { s: '140.00', x: paidX + 9, x1: paidX + 36, y: 377.2, p: 2, h: 1000 },
+    { s: '04-03-2026', x: paidX - 77, x1: paidX - 35, y: 388.2, p: 2, h: 1000 },
+    { s: '5,160.00', x: paidX + 9, x1: paidX + 36, y: 388.2, p: 2, h: 1000 },
+    // an unrelated number further down the page, past the end of the table
+    { s: '2,530.00', x: paidX + 9, x1: paidX + 36, y: 460.0, p: 2, h: 1000 },
+  ];
+}
+
+test('reads the payment history whichever column position the template uses', () => {
+  for (const paidX of [498, 517, 529]) {
+    const items = [
+      ...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'), ...minimalReconcilingBillItems(),
+      ...paymentHistoryItems(paidX),
+    ];
+    const bill = parseMSEDCL(items);
+    assert.deepEqual(bill.payments, [
+      { date:'06-04-2026', amount:140 }, { date:'04-03-2026', amount:5160 },
+    ], `a column at x=${paidX} must still be read — the header is the anchor, not a coordinate`);
+  }
+});
+
+test('stops at the end of the payment table instead of absorbing later numbers', () => {
+  const items = [
+    ...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'), ...minimalReconcilingBillItems(),
+    ...paymentHistoryItems(517),
+  ];
+  const bill = parseMSEDCL(items);
+  assert.equal(bill.payments.length, 2,
+    'the ₹2,530 further down the page has no receipt date beside it and must not become a third payment');
+});
+
+test('reports no payment history rather than inventing one when the block is absent', () => {
+  const items = [...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'), ...minimalReconcilingBillItems()];
+  const bill = parseMSEDCL(items);
+  assert.deepEqual(bill.payments, []);
+});
+
 test('leaves payment terms null when the bill does not print them', () => {
   const items = [...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'), ...minimalReconcilingBillItems()];
   const bill = parseMSEDCL(items);

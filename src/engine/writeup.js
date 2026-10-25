@@ -16,6 +16,7 @@
    couldn't settle is named as unsettled rather than smoothed over.
    ============================================================ */
 
+const { niceDate } = require('../util.js');
 const stripTags = s => String(s).replace(/<[^>]*>/g,'');
 const wuNum = v => v==null ? '—' : v.toLocaleString('en-IN');
 const wuRs = v => v==null ? '—' : '₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -46,6 +47,10 @@ const WU = {
     pEarly: (d,a,s)=>`If paid by ${d}: ${a} (a saving of ${s})`,
     pDue: (d,a)=>`Amount due by ${d}: ${a}`,
     pLate: (d,a,f)=>`If paid after ${d}: ${a} (includes a late payment charge of ${f})`,
+    hPayHist: 'PAYMENTS RECORDED ON THIS BILL',
+    phLine: (d,a)=>`${d}: ${a}`,
+    phLapsed: (d,a,n)=>`Your last recorded payment was ${a} on ${d}, about ${n} months before this bill. Amounts from the months since then are carried forward into this one, which is a common reason a bill looks higher than expected.`,
+    phRecent: (d,a)=>`Your last recorded payment was ${a} on ${d}.`,
     hWhy: 'WHY YOUR BILL IS THIS AMOUNT',
     hVerify: 'WHAT WE COULD NOT CONFIRM FROM THE BILL ALONE',
     hNote: 'PLEASE NOTE',
@@ -77,6 +82,10 @@ const WU = {
     pEarly: (d,a,s)=>`${d} तक भरने पर: ${a} (${s} की बचत)`,
     pDue: (d,a)=>`${d} तक देय राशि: ${a}`,
     pLate: (d,a,f)=>`${d} के बाद भरने पर: ${a} (इसमें ${f} विलंब शुल्क शामिल है)`,
+    hPayHist: 'इस बिल पर दर्ज भुगतान',
+    phLine: (d,a)=>`${d}: ${a}`,
+    phLapsed: (d,a,n)=>`आपका आख़िरी दर्ज भुगतान ${a} था, ${d} को — इस बिल से लगभग ${n} महीने पहले। उसके बाद के महीनों की रकम इसी बिल में जुड़ती आई है, और बिल ज़्यादा लगने का यह एक आम कारण है।`,
+    phRecent: (d,a)=>`आपका आख़िरी दर्ज भुगतान ${a} था, ${d} को।`,
     hWhy: 'आपका बिल इतना क्यों है',
     hVerify: 'जो सिर्फ़ बिल से पक्का नहीं हो सका',
     hNote: 'ध्यान दें',
@@ -131,6 +140,21 @@ function writeup(a, lang){
     if(t.promptAmount!=null) out.push(bullet(W.pEarly(wuDate(t.promptDate), wuRs0(t.promptAmount), wuRs0(t.rebate))));
     out.push(bullet(W.pDue(wuDate(t.dueDate), wuRs0(b.payable))));
     if(t.afterDue!=null) out.push(bullet(W.pLate(wuDate(t.dueDate), wuRs0(t.afterDue), wuRs0(t.lateFee))));
+    out.push('');
+  }
+
+  /* Payment history sits before the reasons: when a bill is high because
+     earlier ones went unpaid, the dates are the explanation, and the
+     customer should see them before being told anything else. */
+  if(a.pay && a.pay.available){
+    out.push(W.hPayHist);
+    a.pay.rows.forEach(r=>out.push(bullet(W.phLine(niceDate(r.date), wuRs0(r.amount)))));
+    if(a.pay.monthsSince!=null){
+      out.push('');
+      out.push(a.pay.monthsSince>=3
+        ? W.phLapsed(niceDate(a.pay.last.date), wuRs0(a.pay.last.amount), a.pay.monthsSince)
+        : W.phRecent(niceDate(a.pay.last.date), wuRs0(a.pay.last.amount)));
+    }
     out.push('');
   }
 

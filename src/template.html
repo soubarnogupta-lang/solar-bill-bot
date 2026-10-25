@@ -178,6 +178,15 @@ table.chg tr.strong td{background:#F6F8FA; font-weight:600}
 .wu-bar button:hover{background:#172f75; border-color:#172f75}
 .wu-bar button.ok{background:var(--green); border-color:var(--green)}
 .wu-body{margin:0; padding:15px 17px; font:400 12.5px/1.65 var(--sans); color:var(--ink-2); white-space:pre-wrap; word-wrap:break-word; max-height:420px; overflow:auto}
+.ph{background:var(--card); border:1px solid var(--rule); border-radius:10px; padding:14px 17px; box-shadow:0 1px 2px rgba(16,26,46,.04), 0 6px 18px rgba(16,26,46,.05)}
+.ph-sub{margin:0 0 11px; font-size:12px; color:var(--ink-3); line-height:1.55}
+.ph-head{display:flex; justify-content:space-between; padding:0 0 6px; border-bottom:1px solid var(--rule); font:600 10.5px/1 var(--sans); letter-spacing:.08em; text-transform:uppercase; color:var(--ink-3)}
+.phrow{display:flex; justify-content:space-between; align-items:baseline; padding:9px 0; border-bottom:1px dotted var(--rule)}
+.phrow:last-of-type{border-bottom:0}
+.phrow .phd{font:500 13px/1 var(--mono); color:var(--ink-2)}
+.phrow .pha{font:600 13.5px/1 var(--mono); color:var(--ink)}
+.phrow.last .phd,.phrow.last .pha{color:var(--indigo)}
+.ph .hint.warn{color:var(--amber); font-weight:500}
 .prov{background:var(--card); border:1px solid var(--rule); border-radius:10px; padding:4px 17px 14px; box-shadow:0 1px 2px rgba(16,26,46,.04), 0 6px 18px rgba(16,26,46,.05)}
 .pgrp{padding:13px 0; border-bottom:1px dotted var(--rule)}
 .pgrp:last-of-type{border-bottom:0}
@@ -356,6 +365,7 @@ footer.note h4{margin:14px 0 5px; font-size:12px; color:var(--ink)}
     <div class="sec"><p class="sec-h" id="h-lad"></p><div class="ladder" id="ladder"></div></div>
     <div class="sec"><p class="sec-h" id="h-rec"></p><div class="recon" id="recon"></div></div>
     <div class="sec" id="sec-pay"><p class="sec-h" id="h-pay"></p><div class="pay" id="pay"></div></div>
+    <div class="sec" id="sec-ph"><p class="sec-h" id="h-ph"></p><div class="ph" id="ph"></div></div>
     <div class="sec"><p class="sec-h" id="h-prov"></p><div class="prov" id="prov"></div></div>
     <div class="sec"><p class="sec-h" id="h-wu"></p><div class="wu">
       <div class="wu-bar"><span id="wu-sub"></span><button id="wu-copy" onclick="copyWriteup()"></button></div>

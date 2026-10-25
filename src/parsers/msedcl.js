@@ -103,6 +103,37 @@ function promptRow(items){
   return null;
 }
 
+/* The PAYMENT HISTORY block, which the bill prints as a RECEIPT DATE /
+   PAID pair of columns. A bill can read as unexplainably high simply
+   because earlier bills went unpaid, and that is invisible from this
+   cycle's figures alone — the gap between the payable and this cycle's
+   charge shows the size of what's owed but says nothing about when
+   money last came in.
+
+   Anchored on the printed "PAID" and "RECEIPT" headers rather than
+   coordinates: those are plain ASCII on every bill (most of the page is
+   Devanagari that extracts as mojibake), and the column's x varies by
+   template — 498, 517 and 529 all appear across real bills. Rows stop at
+   the first band missing either half, so the scan can't wander past the
+   table into unrelated numbers further down the page. */
+function paymentHistory(items){
+  const paid=items.find(i=>i.s==='PAID'), rec=items.find(i=>i.s==='RECEIPT');
+  if(!paid||!rec||paid.p!==rec.p) return [];
+  const P=paid.p, out=[];
+  const inPaidCol=i=>CURRENCY.test(i.s)&&Math.abs(i.x-paid.x)<30;
+  const ys=[...new Set(items.filter(i=>i.p===P&&i.y>paid.y+3&&inPaidCol(i)).map(i=>Math.round(i.y)))].sort((a,b)=>a-b);
+  const bands=[]; ys.forEach(y=>{ if(!bands.some(b=>Math.abs(b-y)<5)) bands.push(y); });
+  for(const y of bands.slice(0,12)){
+    const amt=items.find(i=>i.p===P&&Math.abs(i.y-y)<5&&inPaidCol(i));
+    /* the date sits under RECEIPT DATE, left of the paid column — bounded
+       on both sides so a date elsewhere on the row can't be picked up */
+    const dt=items.find(i=>i.p===P&&Math.abs(i.y-y)<6&&DATEISH.test(i.s)&&i.x<paid.x-20&&i.x>paid.x-110);
+    if(!amt||!dt) break;
+    out.push({date:dt.s, amount:toNum(amt.s)});
+  }
+  return out;
+}
+
 /* "Export" appears twice — the meter row, and the "Export offset" label below it.
    The meter row is the one sitting between Import and Generation. */
 function exportRow(items,page,impRow,genRow){
@@ -419,7 +450,8 @@ function parseMSEDCL(items){
     cno, city:city.charAt(0)+city.slice(1).toLowerCase(), kw, month, bp, days,
     imp:imp.cons, exp:exp.cons, gen:gen?gen.cons:null,
     exportOffset:adjustedExport, bankOpening, billedUnits, adjusted, totalUnits,
-    payable:Math.round(payable), terms, facVintage:closed.v, facTable, slabs:slabTable, continuity,
+    payable:Math.round(payable), terms, payments:paymentHistory(items),
+    facVintage:closed.v, facTable, slabs:slabTable, continuity,
     agreement:agM?agM[1]:'—', yoy:{p:0,c:totalUnits,label:month.split(' ')[0]},
     charges:{fixed:fixedUsed,energy:built.energy,wheeling:built.wheeling,fuel:built.fuel,
              duty:built.duty,current:built.total,arrears,adj:0},
