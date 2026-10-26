@@ -57,6 +57,7 @@ function render(){
 
   renderChange(a); renderLadder(a); renderRecon(a); renderPay(a); renderProv(a); renderWriteup(a);
   renderGlossary(); renderPayHistory(a); renderRemarks(a); renderHist(a); renderQA(a); renderActs(a);
+  renderFeedback();
   if(state.VIEW==='agent') renderRail(a);
 }
 
@@ -295,10 +296,12 @@ function paintRemarkCount(){
   $('rm-count').textContent=n?(REMARKS_ENDPOINT?l.rmSent(n):l.rmCount(n)):'';
   $('rm-export').style.display=n?'':'none';
 }
-function saveRemark(){
-  const l=L[state.LANG], ta=$('rm-text'), btn=$('rm-save'), text=ta.value.trim();
-  if(!text){ btn.textContent=l.rmEmpty; setTimeout(()=>btn.textContent=l.rmSave,1500); return; }
-  const entry={ at:new Date().toISOString(), remark:text, bill:remarkContext(analyse(state.CUR)) };
+/* Everything the team collects goes through here — a typed remark and a
+   helpfulness rating are the same kind of record and land in the same
+   sheet. Written to this browser first, then sent: the send can’t be
+   confirmed (see below), so the local copy is what makes "Download all"
+   a real backstop rather than a convenience. */
+function recordFeedback(entry){
   const all=loadRemarks(); all.push(entry);
   try{ localStorage.setItem(REMARKS_KEY,JSON.stringify(all)); }catch(e){ /* quota — the POST below may still carry it */ }
   if(REMARKS_ENDPOINT){
@@ -318,9 +321,70 @@ function saveRemark(){
       headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(entry)})
       .catch(()=>{ /* kept locally regardless; the download is the backstop */ });
   }
+  paintRemarkCount();
+}
+
+function saveRemark(){
+  const l=L[state.LANG], ta=$('rm-text'), btn=$('rm-save'), text=ta.value.trim();
+  if(!text){ btn.textContent=l.rmEmpty; setTimeout(()=>btn.textContent=l.rmSave,1500); return; }
+  recordFeedback({ at:new Date().toISOString(), verdict:'remark', remark:text,
+                   bill:remarkContext(analyse(state.CUR)) });
   ta.value=''; btn.textContent=l.rmSaved; btn.classList.add('ok');
   setTimeout(()=>{btn.textContent=l.rmSave; btn.classList.remove('ok')},1600);
-  paintRemarkCount();
+}
+
+/* ---- did this help? ----------------------------------------------
+   Asked of the agent, at the end of the agent view, once they have read
+   the whole thing. Both answers are recorded, not only the bad ones: a
+   reason tells you what went wrong on one bill, the ratio tells you how
+   often anything goes wrong at all, and without the yes side the sheet
+   only ever shows failures.
+
+   "No" is the answer that has to carry a reason — a bare thumbs-down is
+   the one piece of feedback nothing can be done with.
+-------------------------------------------------------------------- */
+function renderFeedback(){
+  const l=L[state.LANG];
+  $('h-fb').textContent=l.fb; $('fb-q').textContent=l.fbQ;
+  $('fb-yes').textContent=l.fbYes; $('fb-no').textContent=l.fbNo;
+  $('fb-label').textContent=l.fbWhy; $('fb-text').placeholder=l.fbPlace;
+  $('fb-send').textContent=l.fbSend;
+  /* a new bill is a new question — never carry the last bill's answer */
+  $('fb-yes').ariaPressed='false'; $('fb-no').ariaPressed='false';
+  $('fb-why').hidden=true; $('fb-done').hidden=true;
+  $('fb-text').value=''; $('fb-note').textContent='';
+  $('fb-send').classList.remove('ok');
+}
+
+function rateHelpful(){
+  const l=L[state.LANG];
+  $('fb-yes').ariaPressed='true'; $('fb-no').ariaPressed='false';
+  $('fb-why').hidden=true; $('fb-note').textContent='';
+  /* The marker stays English whatever language the agent is working in:
+     it is a value in a spreadsheet column, read alongside headline
+     reason and confidence, which are English too. */
+  recordFeedback({ at:new Date().toISOString(), verdict:'helpful', remark:'Helpful',
+                   bill:remarkContext(analyse(state.CUR)) });
+  $('fb-done').textContent=l.fbThanks; $('fb-done').hidden=false;
+}
+
+function rateNotHelpful(){
+  $('fb-no').ariaPressed='true'; $('fb-yes').ariaPressed='false';
+  $('fb-done').hidden=true; $('fb-why').hidden=false;
+  $('fb-text').focus();
+}
+
+function sendRating(){
+  const l=L[state.LANG], ta=$('fb-text'), btn=$('fb-send'), text=ta.value.trim();
+  /* Refused rather than disabled. A greyed-out button says nothing about
+     why it will not work; this says what is missing. */
+  if(!text){ $('fb-note').textContent=l.fbEmpty; ta.focus(); return; }
+  $('fb-note').textContent='';
+  recordFeedback({ at:new Date().toISOString(), verdict:'not_helpful', remark:text,
+                   bill:remarkContext(analyse(state.CUR)) });
+  btn.classList.add('ok'); btn.textContent=l.fbSent;
+  $('fb-why').hidden=true;
+  $('fb-done').textContent=l.fbThanks; $('fb-done').hidden=false;
 }
 function exportRemarks(){
   const blob=new Blob([JSON.stringify(loadRemarks(),null,2)],{type:'application/json'});
@@ -430,12 +494,6 @@ function renderRail(a){
   t.push(`Lead with: <b>${a.dx[0].en_t}</b>.`);
   if(b.yoy.p>0 && b.yoy.p<b.yoy.c) t.push(`Pre-empt the YoY box on their bill (${b.yoy.label} ${b.yoy.p} → ${b.yoy.c}) — it compares net units, not household usage.`);
   $('talk').innerHTML=t.map(x=>`<li>${x}</li>`).join('');
-
-  const R=[['l1','Resolve at L1','Explanation only — no field work needed'],
-           ['liaison','Liasoning Manager','DISCOM adjustment or reading correction required'],
-           ['com','COM — site visit','Genuine generation concern'],
-           ['bill-expert','L1 Bill Expert','Low confidence — needs a human read']];
-  $('route').innerHTML=R.map(r=>`<button class="${r[0]===a.dx[0].route?'rec':''}">${r[1]}${r[0]===a.dx[0].route?' · suggested':''}<small>${r[2]}</small></button>`).join('');
 }
 
 module.exports = { render };

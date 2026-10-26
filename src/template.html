@@ -257,6 +257,28 @@ table.chg tr.strong td{background:#F6F8FA; font-weight:600}
 
 .rail{display:none}
 .shell.agent .rail{display:block}
+/* Sections the customer is never shown: the closure note is a draft for
+   the agent to send, the remarks box and the helpfulness question are
+   about the tool rather than the bill. Hidden in CSS rather than skipped
+   in render() so switching views stays instant and nothing is rebuilt. */
+.agent-only{display:none}
+.shell.agent .agent-only{display:block}
+.fb{background:var(--card); border:1px solid var(--rule); border-radius:10px; padding:14px 16px; box-shadow:0 1px 2px rgba(16,26,46,.04), 0 6px 18px rgba(16,26,46,.05)}
+.fb-q{margin:0 0 11px; font-size:13.5px; color:var(--ink-2); line-height:1.55}
+.fb-opts{display:flex; gap:9px; flex-wrap:wrap}
+.fb-opts button{border:1px solid var(--rule); background:#fff; border-radius:7px; padding:9px 16px; font:500 13px/1 var(--sans); color:var(--ink); cursor:pointer; transition:border-color .15s, background .15s, color .15s}
+.fb-opts button:hover{border-color:var(--indigo); color:var(--indigo)}
+.fb-opts button[aria-pressed="true"]{border-color:var(--indigo); background:var(--indigo); color:#fff; font-weight:600}
+.fb-why{margin-top:12px}
+.fb-why label{display:block; margin-bottom:6px; font-size:12px; font-weight:600; color:var(--ink-2)}
+.fb-why textarea{width:100%; border:1px solid var(--rule); border-radius:7px; padding:10px 12px; font:400 13px/1.55 var(--sans); color:var(--ink); resize:vertical; background:#FCFDFE}
+.fb-why textarea:focus{outline:2px solid var(--indigo); outline-offset:-1px; background:#fff}
+.fb-bar{display:flex; align-items:center; gap:9px; margin-top:10px}
+.fb-bar span{flex:1; font-size:11.5px; color:var(--ink-3)}
+.fb-bar button{border:1px solid var(--indigo); background:var(--indigo); color:#fff; border-radius:6px; padding:7px 15px; font:600 12.5px/1 var(--sans); cursor:pointer; transition:background .15s, border-color .15s}
+.fb-bar button:hover{background:#172f75; border-color:#172f75}
+.fb-bar button.ok{background:var(--green); border-color:var(--green)}
+.fb-done{margin:11px 0 0; font-size:12.5px; color:var(--green); font-weight:600}
 .badge{display:inline-flex; align-items:center; gap:6px; border-radius:5px; padding:5px 9px; font:600 10.5px/1 var(--sans); letter-spacing:.06em; text-transform:uppercase}
 .badge.g{background:var(--green-wash); color:var(--green)} .badge.a{background:var(--amber-wash); color:var(--amber)} .badge.r{background:var(--red-wash); color:var(--red)}
 .kv{width:100%; border-collapse:collapse; font-size:11.5px}
@@ -265,11 +287,6 @@ table.chg tr.strong td{background:#F6F8FA; font-weight:600}
 .kv td:last-child{text-align:right; font-family:var(--mono); font-weight:500}
 .talk{margin:0; padding-left:16px; font-size:12.5px; color:var(--ink-2); line-height:1.55}
 .talk li{margin-bottom:6px}
-.route{display:flex; flex-direction:column; gap:6px}
-.route button{border:1px solid var(--rule); background:#fff; border-radius:6px; padding:9px 11px; text-align:left; cursor:pointer; font:500 12px/1.3 var(--sans)}
-.route button.rec{border-color:var(--indigo); background:var(--indigo-wash); color:var(--indigo); font-weight:600}
-.route button small{display:block; font-weight:400; font-size:10.5px; color:var(--ink-3); margin-top:2px}
-.route button.rec small{color:var(--indigo); opacity:.75}
 .warn{background:var(--amber-wash); border:1px solid #F0D6AD; border-radius:8px; padding:11px 13px; font-size:12.5px; color:#7A4708; line-height:1.5; margin-top:12px}
 
 .fail-card{background:var(--card); border:1px solid #EFC7C3; border-left:4px solid var(--red); border-radius:10px; padding:22px 24px}
@@ -376,10 +393,10 @@ footer.note h4{margin:14px 0 5px; font-size:12px; color:var(--ink)}
     <div class="sec"><p class="sec-h" id="h-gloss"></p><div class="gl" id="gloss"></div></div>
     <div class="sec" id="sec-ph"><p class="sec-h" id="h-ph"></p><div class="ph" id="ph"></div></div>
     <div class="sec"><p class="sec-h" id="h-prov"></p><div class="prov" id="prov"></div></div>
-    <div class="sec"><p class="sec-h" id="h-wu"></p><div class="wu">
+    <div class="sec agent-only" id="sec-wu"><p class="sec-h" id="h-wu"></p><div class="wu">
       <div class="wu-bar"><span id="wu-sub"></span><button id="wu-copy" onclick="copyWriteup()"></button></div>
       <pre class="wu-body" id="wu-body"></pre></div></div>
-    <div class="sec"><p class="sec-h" id="h-rm"></p><div class="rm">
+    <div class="sec agent-only" id="sec-rm"><p class="sec-h" id="h-rm"></p><div class="rm">
       <p class="rm-sub" id="rm-sub"></p>
       <textarea id="rm-text" rows="3"></textarea>
       <div class="rm-bar"><span id="rm-count"></span>
@@ -388,13 +405,26 @@ footer.note h4{margin:14px 0 5px; font-size:12px; color:var(--ink)}
     </div></div>
     <div class="sec"><p class="sec-h" id="h-hist"></p><div class="hist" id="hist"></div></div>
     <div class="sec"><p class="sec-h" id="h-qa"></p><div class="qa" id="qa"></div><div class="acts" id="acts"></div></div>
+    <div class="sec agent-only" id="sec-fb"><p class="sec-h" id="h-fb"></p><div class="fb">
+      <p class="fb-q" id="fb-q"></p>
+      <div class="fb-opts" role="group" aria-labelledby="fb-q">
+        <button id="fb-yes" aria-pressed="false" onclick="rateHelpful()"></button>
+        <button id="fb-no" aria-pressed="false" onclick="rateNotHelpful()"></button>
+      </div>
+      <div class="fb-why" id="fb-why" hidden>
+        <label for="fb-text" id="fb-label"></label>
+        <textarea id="fb-text" rows="3" required></textarea>
+        <div class="fb-bar"><span id="fb-note"></span>
+          <button id="fb-send" onclick="sendRating()"></button></div>
+      </div>
+      <p class="fb-done" id="fb-done" hidden></p>
+    </div></div>
   </main>
 
   <aside class="rail">
     <div class="panel"><div class="panel-h">Read confidence</div><div class="panel-b" id="conf"></div></div>
     <div class="panel"><div class="panel-h">Extracted fields</div><div class="panel-b"><table class="kv" id="kv"></table></div></div>
     <div class="panel"><div class="panel-h">Talk track</div><div class="panel-b"><ol class="talk" id="talk"></ol></div></div>
-    <div class="panel"><div class="panel-h">Route this ticket</div><div class="panel-b"><div class="route" id="route"></div></div></div>
   </aside>
 </div>
 

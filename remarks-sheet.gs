@@ -2,7 +2,9 @@
  * Solar Bill Bot — remarks collector.
  *
  * Paste this into a Google Sheet's Apps Script editor and deploy it as a
- * Web App. Every remark an agent saves in the tool is appended as a row.
+ * Web App. Every remark an agent saves in the tool is appended as a row,
+ * and so is their answer to "did this help you close the query?" - the
+ * Verdict column says which a row is: helpful, not_helpful, or remark.
  *
  * SETUP (about five minutes, once)
  *  1. Create a Google Sheet. Name it whatever you like.
@@ -31,12 +33,18 @@
 
 var SHEET_NAME = 'Remarks';
 
+// 'Verdict' is appended at the END on purpose. A sheet is already
+// collecting rows under the original headers; inserting a column
+// anywhere else would put every existing row's data under the wrong
+// heading. sheet_() tops up a short header row, so an existing sheet
+// picks the new column up by itself on the next remark.
 var HEADERS = [
   'When', 'Remark',
   'Month', 'Circle', 'kW', 'Days',
   'Import', 'Export', 'Generation', 'Billed units', 'Payable',
   'Delta', 'Confidence', 'Headline reason', 'All reasons',
-  'Full figures (JSON)'
+  'Full figures (JSON)',
+  'Verdict'
 ];
 
 function doPost(e) {
@@ -59,7 +67,8 @@ function doPost(e) {
       b.confidence || '',
       b.headline || '',
       (b.diagnoses || []).join(', '),
-      JSON.stringify(b)
+      JSON.stringify(b),
+      data.verdict || 'remark'
     ]);
 
     return reply_({ ok: true });
@@ -84,6 +93,17 @@ function sheet_() {
     sheet.setFrozenRows(1);
     sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
     sheet.setColumnWidth(2, 420);   // the remark itself is the column to read
+    return sheet;
+  }
+  // A sheet created before a column was added has a short header row.
+  // Fill in only what is missing, and never touch the headings already
+  // there - the rows beneath them are aligned to those.
+  var width = sheet.getLastColumn();
+  if (width < HEADERS.length) {
+    var extra = HEADERS.slice(width);
+    sheet.getRange(1, width + 1, 1, extra.length)
+         .setValues([extra])
+         .setFontWeight('bold');
   }
   return sheet;
 }
