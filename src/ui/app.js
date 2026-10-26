@@ -1,12 +1,12 @@
 const { state } = require('./state.js');
-const { $, show } = require('./dom.js');
+const { $, show, LANGS } = require('./dom.js');
 const { L } = require('../copy/index.js');
 const FAIL_COPY = require('../copy/fail.js');
 const { extractItems } = require('../parsers/extract.js');
 const { parseFromItems } = require('../parsers/index.js');
 const { render } = require('./render.js');
 
-function setLang(l){state.LANG=l;$('lang-en').ariaPressed=l==='en';$('lang-hi').ariaPressed=l==='hi';paintStatic();if(state.CUR)render()}
+function setLang(l){state.LANG=l;LANGS.forEach(x=>$('lang-'+x).ariaPressed=l===x);paintStatic();if(state.CUR)render()}
 function setView(v){state.VIEW=v;$('v-cust').ariaPressed=v==='cust';$('v-agent').ariaPressed=v==='agent';
   $('screen-result').className='shell'+(v==='agent'?' agent':'');if(state.CUR)render()}
 

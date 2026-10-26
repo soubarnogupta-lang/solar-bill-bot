@@ -23,83 +23,97 @@ const pvRs0 = v => v==null ? '—' : '₹'+Math.round(v).toLocaleString('en-IN')
 function provenance(a){
   const b=a.bill, t=b.terms||{}, R=a.recon;
   const bill=[], ours=[], verify=[];
-  const B=(en,hi,v)=>bill.push({en,hi,v});
-  const O=(en,hi,v,from,fromHi)=>ours.push({en,hi,v,from,fromHi});
-  const V=(en,hi)=>verify.push({en,hi});
+  /* Each label carries all three languages. The renderer picks one and
+     falls back to English per-field, so a missing translation shows the
+     English rather than a blank row. */
+  const B=(en,hi,mr,v)=>bill.push({en,hi,mr,v});
+  const O=(en,hi,mr,v,from,fromHi,fromMr)=>ours.push({en,hi,mr,v,from,fromHi,fromMr});
+  const V=(en,hi,mr)=>verify.push({en,hi,mr});
 
   /* ---- read straight off the bill ---- */
-  B('Units taken from the grid (Import)','ग्रिड से ली गई यूनिट (इम्पोर्ट)',pvNum(b.imp));
-  B('Units sent to the grid (Export)','ग्रिड को भेजी यूनिट (एक्सपोर्ट)',pvNum(b.exp));
+  B('Units taken from the grid (Import)','ग्रिड से ली गई यूनिट (इम्पोर्ट)','ग्रिडमधून घेतलेली युनिट (इम्पोर्ट)',pvNum(b.imp));
+  B('Units sent to the grid (Export)','ग्रिड को भेजी यूनिट (एक्सपोर्ट)','ग्रिडला पाठवलेली युनिट (एक्सपोर्ट)',pvNum(b.exp));
   /* An implausible generation figure is still genuinely printed on the
      bill, so it belongs in this bucket — but listing it unqualified next
      to a note saying it can't be used reads as a contradiction. */
   if(a.gen.available) B(a.genPlausible?'Units your solar generated':'Units your solar generated (not usable — see below)',
-    a.genPlausible?'सोलर से बनी यूनिट':'सोलर से बनी यूनिट (इस्तेमाल लायक नहीं — नीचे देखें)',pvNum(b.gen));
-  B('Billing period','बिलिंग अवधि',b.days+' days');
-  B('Sanctioned load','मंज़ूर लोड',b.kw.toFixed(2)+' kW');
-  if(b.charges) B("This cycle's charge, as printed","इस चक्र का छपा हुआ चार्ज",pvRs(b.charges.current));
-  B('Amount payable','देय राशि',pvRs0(b.payable));
-  if(t.dueDate) B('Due date','देय तारीख़',t.dueDate.replace(/-/g,'/'));
-  if(t.afterDue!=null) B('Payable after the due date','देय तारीख़ के बाद देय',pvRs0(t.afterDue));
-  if(t.promptAmount!=null) B('Payable if paid early','जल्दी भरने पर देय',pvRs0(t.promptAmount));
+    a.genPlausible?'सोलर से बनी यूनिट':'सोलर से बनी यूनिट (इस्तेमाल लायक नहीं — नीचे देखें)',
+    a.genPlausible?'सौर संचाने तयार केलेली युनिट':'सौर संचाने तयार केलेली युनिट (वापरण्यायोग्य नाही — खाली पाहा)',pvNum(b.gen));
+  B('Billing period (days)','बिलिंग अवधि (दिन)','देयक कालावधी (दिवस)',String(b.days));
+  B('Sanctioned load','मंज़ूर लोड','मंजूर भार',b.kw.toFixed(2)+' kW');
+  if(b.charges) B("This cycle's charge, as printed","इस चक्र का छपा हुआ चार्ज","या चक्राचा छापलेला आकार",pvRs(b.charges.current));
+  B('Amount payable','देय राशि','देय रक्कम',pvRs0(b.payable));
+  if(t.dueDate) B('Due date','देय तारीख़','देय तारीख',t.dueDate.replace(/-/g,'/'));
+  if(t.afterDue!=null) B('Payable after the due date','देय तारीख़ के बाद देय','देय तारखेनंतरची रक्कम',pvRs0(t.afterDue));
+  if(t.promptAmount!=null) B('Payable if paid early','जल्दी भरने पर देय','लवकर भरल्यास देय',pvRs0(t.promptAmount));
   if(a.pay && a.pay.available)
-    B('Last payment recorded','आख़िरी दर्ज भुगतान',
+    B('Last payment recorded','आख़िरी दर्ज भुगतान','शेवटचा नोंदलेला भरणा',
       pvRs0(a.pay.last.amount)+' · '+a.pay.last.date.replace(/-/g,'/'));
-  if(b.slabs) B('Energy rates per slab','हर स्लैब का एनर्जी रेट',b.slabs.map(s=>s[1]).join(' / '));
-  if(b.facTable) B('Fuel adjustment rates','इंधन समायोजन दरें',b.facTable.map(s=>s[1]).join(' / '));
+  if(b.slabs) B('Energy rates per slab','हर स्लैब का एनर्जी रेट','प्रत्येक टप्प्याचा वीज दर',b.slabs.map(s=>s[1]).join(' / '));
+  if(b.facTable) B('Fuel adjustment rates','इंधन समायोजन दरें','इंधन समायोजन दर',b.facTable.map(s=>s[1]).join(' / '));
 
   /* ---- our arithmetic, from the figures above ---- */
   if(a.genPlausible){
-    O('Used directly at home (Self-consumption)','सीधे घर में इस्तेमाल (सेल्फ़-कंज़म्पशन)',pvNum(a.selfUse),
-      'generation − export','जनरेशन − एक्सपोर्ट');
-    O('What your home used in total','आपके घर की कुल खपत',pvNum(a.consumption),
-      'generation − export + import','जनरेशन − एक्सपोर्ट + इम्पोर्ट');
+    O('Used directly at home (Self-consumption)','सीधे घर में इस्तेमाल (सेल्फ़-कंज़म्पशन)','थेट घरात वापरलेली (सेल्फ-कन्झम्प्शन)',pvNum(a.selfUse),
+      'generation − export','जनरेशन − एक्सपोर्ट','जनरेशन − एक्सपोर्ट');
+    O('What your home used in total','आपके घर की कुल खपत','तुमच्या घराचा एकूण वापर',pvNum(a.consumption),
+      'generation − export + import','जनरेशन − एक्सपोर्ट + इम्पोर्ट','जनरेशन − एक्सपोर्ट + इम्पोर्ट');
   }
-  O('Units you were billed for','जिन यूनिट का बिल बना',pvNum(a.totalUnits),
-    'import − export adjusted against it','इम्पोर्ट − उसमें समायोजित एक्सपोर्ट');
-  O('Wheeling charge','वहन आकार',pvRs(R.wheeling),a.totalUnits+' × ₹1.60',a.totalUnits+' × ₹1.60');
-  O('Electricity duty','वीज शुल्क',pvRs(R.duty),'16% of the charges above','ऊपर के चार्ज का 16%');
-  if(t.lateFee!=null) O('Late payment charge','विलंब शुल्क',pvRs0(t.lateFee),
-    'payable after due date − amount payable','देय तारीख़ के बाद − देय राशि');
-  if(t.rebate!=null) O('Early-payment saving','जल्दी भरने पर बचत',pvRs0(t.rebate),
-    'amount payable − early-payment amount','देय राशि − जल्दी भरने की राशि');
+  O('Units you were billed for','जिन यूनिट का बिल बना','ज्या युनिटचे देयक लागले',pvNum(a.totalUnits),
+    'import − export adjusted against it','इम्पोर्ट − उसमें समायोजित एक्सपोर्ट','इम्पोर्ट − त्यात समायोजित एक्सपोर्ट');
+  O('Wheeling charge','वहन आकार','वहन आकार',pvRs(R.wheeling),a.totalUnits+' × ₹1.60',a.totalUnits+' × ₹1.60',a.totalUnits+' × ₹1.60');
+  O('Electricity duty','वीज शुल्क','वीज शुल्क',pvRs(R.duty),'16% of the charges above','ऊपर के चार्ज का 16%','वरील आकारांवर १६%');
+  if(t.lateFee!=null) O('Late payment charge','विलंब शुल्क','विलंब आकार',pvRs0(t.lateFee),
+    'payable after due date − amount payable','देय तारीख़ के बाद − देय राशि','देय तारखेनंतरची रक्कम − देय रक्कम');
+  if(t.rebate!=null) O('Early-payment saving','जल्दी भरने पर बचत','लवकर भरल्याने बचत',pvRs0(t.rebate),
+    'amount payable − early-payment amount','देय राशि − जल्दी भरने की राशि','देय रक्कम − लवकर भरण्याची रक्कम');
   if(a.pay && a.pay.available && a.pay.monthsSince!=null)
-    O('Time since last payment','आख़िरी भुगतान को कितना समय',
+    O('Time since last payment','आख़िरी भुगतान को कितना समय','शेवटच्या भरण्याला किती काळ',
       a.pay.monthsSince+(a.pay.monthsSince===1?' month':' months'),
-      "bill date − last receipt date","बिल की तारीख़ − आख़िरी रसीद की तारीख़");
+      "bill date − last receipt date","बिल की तारीख़ − आख़िरी रसीद की तारीख़","देयकाची तारीख − शेवटच्या पावतीची तारीख");
   if(b.charges && Math.abs(b.charges.arrears)>5)
     O(b.charges.arrears>0?'Charges beyond this cycle':'Credit on the account',
-      b.charges.arrears>0?'इस चक्र से अलग चार्ज':'खाते में जमा',pvRs(Math.abs(b.charges.arrears)),
-      "amount payable − this cycle's charge","देय राशि − इस चक्र का चार्ज");
+      b.charges.arrears>0?'इस चक्र से अलग चार्ज':'खाते में जमा',
+      b.charges.arrears>0?'या चक्राबाहेरील आकार':'खात्यावरील जमा',pvRs(Math.abs(b.charges.arrears)),
+      "amount payable − this cycle's charge","देय राशि − इस चक्र का चार्ज","देय रक्कम − या चक्राचा आकार");
 
   /* ---- what the bill cannot settle ---- */
   if(a.delta!==null && Math.abs(a.delta)>1)
     V(`Our rebuild of this bill differs from the printed charge by ${pvRs(Math.abs(a.delta))} — the charge lines need checking against MSEDCL's own calculation.`,
-      `हमारी गणना और बिल पर छपे चार्ज में ${pvRs(Math.abs(a.delta))} का फ़र्क़ है — चार्ज की लाइनें MSEDCL से मिलानी होंगी।`);
+      `हमारी गणना और बिल पर छपे चार्ज में ${pvRs(Math.abs(a.delta))} का फ़र्क़ है — चार्ज की लाइनें MSEDCL से मिलानी होंगी।`,
+      `आमची पुनर्रचना आणि देयकावर छापलेला आकार यात ${pvRs(Math.abs(a.delta))} चा फरक आहे — आकाराच्या ओळी MSEDCL च्या स्वतःच्या गणनेशी तपासाव्या लागतील.`);
   if(a.delta===null)
     V('The charge breakdown page was not readable on this copy, so only the units could be verified.',
-      'इस प्रति में चार्ज का पेज नहीं पढ़ा जा सका, इसलिए सिर्फ़ यूनिट सत्यापित हो सकीं।');
+      'इस प्रति में चार्ज का पेज नहीं पढ़ा जा सका, इसलिए सिर्फ़ यूनिट सत्यापित हो सकीं।',
+      'या प्रतीवरील आकारांचे पान वाचता आले नाही, त्यामुळे फक्त युनिटची पडताळणी होऊ शकली.');
   if(!b.slabs)
     V('The energy rate row could not be read on this bill, so standard MSEDCL residential rates were assumed.',
-      'इस बिल पर एनर्जी रेट की लाइन नहीं पढ़ी जा सकी, इसलिए MSEDCL के सामान्य घरेलू रेट मान लिए गए।');
+      'इस बिल पर एनर्जी रेट की लाइन नहीं पढ़ी जा सकी, इसलिए MSEDCL के सामान्य घरेलू रेट मान लिए गए।',
+      'या देयकावरील वीज दराची ओळ वाचता आली नाही, त्यामुळे MSEDCL चे नेहमीचे घरगुती दर गृहीत धरले आहेत.');
   if(a.gen.available && !a.genPlausible)
     V('The generation reading on this bill is not usable, so nothing here describes how the plant performed.',
-      'इस बिल की जनरेशन रीडिंग इस्तेमाल लायक नहीं है, इसलिए प्लांट के प्रदर्शन के बारे में यहाँ कुछ नहीं कहा गया।');
+      'इस बिल की जनरेशन रीडिंग इस्तेमाल लायक नहीं है, इसलिए प्लांट के प्रदर्शन के बारे में यहाँ कुछ नहीं कहा गया।',
+      'या देयकावरील जनरेशनची रीडिंग वापरण्यायोग्य नाही, त्यामुळे संचाच्या कामगिरीबद्दल इथे काहीही सांगितलेले नाही.');
   if(!a.gen.available)
     V('This bill does not carry a generation reading, so what the home actually used cannot be worked out from it.',
-      'इस बिल पर जनरेशन रीडिंग नहीं है, इसलिए घर की असली खपत इससे नहीं निकाली जा सकती।');
+      'इस बिल पर जनरेशन रीडिंग नहीं है, इसलिए घर की असली खपत इससे नहीं निकाली जा सकती।',
+      'या देयकावर जनरेशनची रीडिंग नाही, त्यामुळे घराचा प्रत्यक्ष वापर यावरून काढता येत नाही.');
   if(a.zeroMonths.length)
     V(`No meter reading was recorded for ${a.zeroMonths.join(', ')} — those units are carried into a later bill, which MSEDCL should confirm.`,
-      `${a.zeroMonths.join(', ')} की मीटर रीडिंग दर्ज नहीं हुई — वे यूनिट बाद के बिल में जुड़ती हैं, यह MSEDCL से पक्का कराना होगा।`);
+      `${a.zeroMonths.join(', ')} की मीटर रीडिंग दर्ज नहीं हुई — वे यूनिट बाद के बिल में जुड़ती हैं, यह MSEDCL से पक्का कराना होगा।`,
+      `${a.zeroMonths.join(', ')} ची मीटर रीडिंग नोंदली गेली नाही — ती युनिट पुढच्या देयकात जोडली जातात, हे MSEDCL कडून निश्चित करून घ्यावे लागेल.`);
   if(b.continuity===false)
     V('The previous reading on this bill is zero, which happens when a meter is replaced — the old and new readings need reconciling with MSEDCL.',
-      'इस बिल पर पिछली रीडिंग शून्य है, जो मीटर बदलने पर होता है — पुरानी और नई रीडिंग MSEDCL से मिलानी होंगी।');
+      'इस बिल पर पिछली रीडिंग शून्य है, जो मीटर बदलने पर होता है — पुरानी और नई रीडिंग MSEDCL से मिलानी होंगी।',
+      'या देयकावरील मागील रीडिंग शून्य आहे, जे मीटर बदलले की होते — जुन्या आणि नव्या रीडिंगचा मेळ MSEDCL कडून घालावा लागेल.');
   if(b.adjusted>0)
     V(`${pvNum(b.adjusted)} units on this bill are for earlier periods, charged in one cycle — the period they belong to needs confirming with MSEDCL.`,
-      `इस बिल की ${pvNum(b.adjusted)} यूनिट पुराने महीनों की हैं और एक ही चक्र में लगी हैं — वे किस अवधि की हैं, MSEDCL से पक्का कराना होगा।`);
+      `इस बिल की ${pvNum(b.adjusted)} यूनिट पुराने महीनों की हैं और एक ही चक्र में लगी हैं — वे किस अवधि की हैं, MSEDCL से पक्का कराना होगा।`,
+      `या देयकावरील ${pvNum(b.adjusted)} युनिट मागील काळाची आहेत आणि एकाच चक्रात आकारली गेली आहेत — ती कोणत्या कालावधीची आहेत हे MSEDCL कडून निश्चित करावे लागेल.`);
   if(b.charges && Math.abs(b.charges.arrears)>=Math.max(50,R.total*0.08))
     V(`We can show the size of the ${b.charges.arrears>0?'amount':'credit'} beyond this cycle's charge exactly, but not what it is made up of — MSEDCL's account statement will show that.`,
-      `इस चक्र के चार्ज से अलग ${b.charges.arrears>0?'रकम':'जमा'} कितनी है यह हम ठीक-ठीक बता सकते हैं, पर वह किस चीज़ की है यह नहीं — वह MSEDCL के खाते के विवरण में मिलेगा।`);
+      `इस चक्र के चार्ज से अलग ${b.charges.arrears>0?'रकम':'जमा'} कितनी है यह हम ठीक-ठीक बता सकते हैं, पर वह किस चीज़ की है यह नहीं — वह MSEDCL के खाते के विवरण में मिलेगा।`,
+      `या चक्राच्या आकाराबाहेरील ${b.charges.arrears>0?'रक्कम':'जमा'} किती आहे हे आम्ही नेमके सांगू शकतो, पण ती कशाची बनलेली आहे हे नाही — ते MSEDCL च्या खाते उताऱ्यात दिसेल.`);
 
   return {bill, ours, verify};
 }

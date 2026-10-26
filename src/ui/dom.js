@@ -3,7 +3,19 @@ const { state } = require('./state.js');
 const $=id=>document.getElementById(id);
 const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const inr2=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-const T=(o,k)=>o[(state.LANG==='hi'?'hi':'en')+(k?'_'+k:'')];
+/* Falls back to English per-field, not per-object: a rule that has Marathi
+   for its body but not its title should show the Marathi it has rather
+   than reverting both. Keeps a half-translated string visible instead of
+   silently blank. */
+const LANGS=['en','hi','mr'];
+/* Inline three-way pick for strings built in the renderer rather than held
+   in the copy files. English is the fallback, so a language missing one
+   string shows English there instead of blank. */
+const P=(en,hi,mr)=>state.LANG==='mr'?(mr??en):state.LANG==='hi'?(hi??en):en;
+const T=(o,k)=>{
+  const suffix=k?'_'+k:'';
+  return o[state.LANG+suffix] ?? o['en'+suffix];
+};
 
 function show(screen){
   ['screen-upload','screen-proc','screen-fail','screen-result'].forEach(s=>$(s).hidden = s!==screen);
@@ -11,4 +23,4 @@ function show(screen){
   window.scrollTo(0,0);
 }
 
-module.exports = { $, inr, inr2, T, show };
+module.exports = { $, inr, inr2, T, show, LANGS, P };

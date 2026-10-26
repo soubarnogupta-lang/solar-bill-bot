@@ -36,6 +36,7 @@ const MANIFEST = [
   'parsers/index.js',
   'copy/en.js',
   'copy/hi.js',
+  'copy/mr.js',
   'copy/index.js',
   'copy/fail.js',
   'ui/state.js',

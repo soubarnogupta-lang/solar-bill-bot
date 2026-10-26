@@ -16,7 +16,7 @@
    couldn't settle is named as unsettled rather than smoothed over.
    ============================================================ */
 
-const { niceDate } = require('../util.js');
+const { niceDate, monthYear } = require('../util.js');
 const stripTags = s => String(s).replace(/<[^>]*>/g,'');
 const wuNum = v => v==null ? '—' : v.toLocaleString('en-IN');
 const wuRs = v => v==null ? '—' : '₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -25,9 +25,9 @@ const wuDate = s => s ? s.replace(/-/g,'/') : '';
 
 const WU = {
   en: {
-    subject: b => `Your MSEDCL bill for ${b.month} — explained`,
+    subject: (b,month) => `Your MSEDCL bill for ${month} — explained`,
     greet: 'Dear Customer,',
-    intro: b => `Here is a breakdown of your electricity bill for ${b.month}${b.cno&&b.cno!=='—'?` (consumer number ${b.cno})`:''}, covering a reading period of ${b.days} days.`,
+    intro: (b,month) => `Here is a breakdown of your electricity bill for ${month}${b.cno&&b.cno!=='—'?` (consumer number ${b.cno})`:''}, covering a reading period of ${b.days} days.`,
     hRecords: 'WHAT YOUR BILL RECORDS',
     lImport: 'Units taken from the grid (Import)',
     lExport: 'Units sent to the grid (Export)',
@@ -43,6 +43,7 @@ const WU = {
     cRound: 'Rounding to the nearest ₹10', cArrearsDue: 'Add: other charges on your account',
     cArrearsCredit: 'Less: credit adjusted on your account', cTotal: 'Total payable',
     matched: "This matches the charge printed on your bill exactly, to the paisa.",
+    dueBy: d=>`due by ${d}`,
     hPay: 'WHEN TO PAY',
     pEarly: (d,a,s)=>`If paid by ${d}: ${a} (a saving of ${s})`,
     pDue: (d,a)=>`Amount due by ${d}: ${a}`,
@@ -60,9 +61,9 @@ const WU = {
     sign: 'Warm regards,\nSolarSquare',
   },
   hi: {
-    subject: b => `${b.month} का आपका MSEDCL बिल — समझाया हुआ`,
+    subject: (b,month) => `${month} का आपका MSEDCL बिल — समझाया हुआ`,
     greet: 'प्रिय ग्राहक,',
-    intro: b => `${b.month} के आपके बिजली बिल का ब्यौरा नीचे दिया है${b.cno&&b.cno!=='—'?` (ग्राहक क्रमांक ${b.cno})`:''}। यह ${b.days} दिन की रीडिंग अवधि का है।`,
+    intro: (b,month) => `${month} के आपके बिजली बिल का ब्यौरा नीचे दिया है${b.cno&&b.cno!=='—'?` (ग्राहक क्रमांक ${b.cno})`:''}। यह ${b.days} दिन की रीडिंग अवधि का है।`,
     hRecords: 'आपके बिल में क्या दर्ज है',
     lImport: 'ग्रिड से ली गई यूनिट (इम्पोर्ट)',
     lExport: 'ग्रिड को भेजी गई यूनिट (एक्सपोर्ट)',
@@ -78,6 +79,7 @@ const WU = {
     cRound: 'निकटतम ₹10 पर पूर्णांकन', cArrearsDue: 'जोड़: आपके खाते के अन्य चार्ज',
     cArrearsCredit: 'घटाव: आपके खाते से समायोजित जमा', cTotal: 'कुल देय',
     matched: 'यह आपके बिल पर छपे चार्ज से पूरी तरह, पैसे तक मेल खाता है।',
+    dueBy: d=>`${d} तक देय`,
     hPay: 'कब तक भरें',
     pEarly: (d,a,s)=>`${d} तक भरने पर: ${a} (${s} की बचत)`,
     pDue: (d,a)=>`${d} तक देय राशि: ${a}`,
@@ -94,20 +96,58 @@ const WU = {
     close: 'ऊपर कुछ भी स्पष्ट न हो तो कृपया हमें 9830003000 पर कॉल करें, हम समझा देंगे।',
     sign: 'सादर,\nSolarSquare',
   },
+  mr: {
+    subject: (b,month) => `${month} चे तुमचे MSEDCL वीज देयक — समजावून सांगितलेले`,
+    greet: 'प्रिय ग्राहक,',
+    intro: (b,month) => `${month} च्या तुमच्या वीज देयकाचा तपशील खाली दिला आहे${b.cno&&b.cno!=='—'?` (ग्राहक क्रमांक ${b.cno})`:''}. हे ${b.days} दिवसांच्या रीडिंग कालावधीचे आहे.`,
+    hRecords: 'तुमच्या देयकावर काय नोंदले आहे',
+    lImport: 'ग्रिडमधून घेतलेली युनिट (इम्पोर्ट)',
+    lExport: 'ग्रिडला पाठवलेली युनिट (एक्सपोर्ट)',
+    lGen: 'तुमच्या सौर संचाने तयार केलेली युनिट',
+    lPayable: 'देय रक्कम',
+    hNet: 'तुमची सौर युनिट कशी समायोजित झाली',
+    net: (imp,adj,billed) => `MSEDCL तुमच्या सौर एक्सपोर्टचे वेगळे पैसे देत नाही — ती युनिट तुम्ही ग्रिडमधून घेतलेल्या युनिटमधून वजा करते. ग्रिडमधून घेतलेल्या ${wuNum(imp)} युनिटमधून ${wuNum(adj)} युनिट एक्सपोर्ट समायोजित झाली, त्यामुळे तुम्हाला ${wuNum(billed)} युनिटचे देयक लागले.`,
+    netHome: (gen,exp,self,imp,total) => `तुमच्या सौर संचाने तयार केलेल्या ${wuNum(gen)} युनिटपैकी ${wuNum(exp)} ग्रिडला गेली आणि ${wuNum(self)} थेट तुमच्या घरात वापरली गेली. त्यात ग्रिडमधून घेतलेली ${wuNum(imp)} युनिट मिळवली, तर तुमच्या घराने एकूण सुमारे ${wuNum(total)} युनिट वापरली. हा आकडा ज्या युनिटचे देयक लागले त्यापेक्षा वेगळा आहे, कारण देयकात एक्सपोर्ट इम्पोर्टमधून वजा केले जाते.`,
+    hCharges: 'आकार कसे जमले',
+    cFixed: 'स्थिर आकार', cEnergy: u=>`वीज आकार (${wuNum(u)} युनिट, देयकावर छापलेल्या टप्प्यांच्या दरांनुसार)`,
+    cWheel: u=>`वहन आकार (${wuNum(u)} × ₹1.60)`, cFuel: 'इंधन समायोजन आकार',
+    cDuty: 'वीज शुल्क (१६%)', cThis: 'या चक्राचा आकार',
+    cRound: 'जवळच्या ₹१० वर पूर्णांक', cArrearsDue: 'वजा: तुमच्या खात्यावरील इतर आकार',
+    cArrearsCredit: 'वजा: तुमच्या खात्यावरून समायोजित जमा', cTotal: 'एकूण देय',
+    matched: 'हे तुमच्या देयकावर छापलेल्या आकाराशी पैशापर्यंत तंतोतंत जुळते.',
+    dueBy: d=>`${d} पर्यंत देय`,
+    hPay: 'कधी भरायचे',
+    pEarly: (d,a,s)=>`${d} पर्यंत भरल्यास: ${a} (${s} ची बचत)`,
+    pDue: (d,a)=>`${d} पर्यंत देय रक्कम: ${a}`,
+    pLate: (d,a,f)=>`${d} नंतर भरल्यास: ${a} (यात ${f} विलंब आकार समाविष्ट आहे)`,
+    hPayHist: 'या देयकावर नोंदलेले भरणे',
+    phLine: (d,a)=>`${d}: ${a}`,
+    phLapsed: (d,a,n)=>`तुमचा शेवटचा नोंदलेला भरणा ${a} होता, ${d} रोजी — या देयकाच्या सुमारे ${n} महिने आधी. तेव्हापासूनच्या महिन्यांची रक्कम याच देयकात पुढे येत आहे, आणि देयक अपेक्षेपेक्षा मोठे वाटण्याचे हे एक नेहमीचे कारण आहे.`,
+    phRecent: (d,a)=>`तुमचा शेवटचा नोंदलेला भरणा ${a} होता, ${d} रोजी.`,
+    hWhy: 'तुमचे देयक एवढे का आहे',
+    hVerify: 'फक्त देयकावरून जे निश्चित करता आले नाही',
+    hNote: 'कृपया लक्षात घ्या',
+    noteProv: 'वर जे आकडे तुमच्या देयकावर नोंदलेले म्हणून दिले आहेत, ते MSEDCL ने छापल्याप्रमाणे तंतोतंत आहेत. आकारांचा तपशील ही त्याच आकड्यांवरून केलेली आमची स्वतःची गणना आहे, जी उघडपणे दाखवली आहे जेणेकरून तुम्ही स्वतः हिशोब तपासू शकाल.',
+    noteDiscom: 'वीज देयक आणि देयक तयार करण्याचे काम MSEDCL करते, SolarSquare नाही. या देयकात काही चूक आहे असे तुम्हाला वाटत असल्यास, ते तपासून दुरुस्त करून घेण्याचा मार्ग म्हणजे MSEDCL कडे रीतसर तक्रार नोंदवणे — त्यात आम्ही आनंदाने मदत करू.',
+    close: 'वरील काहीही स्पष्ट नसल्यास कृपया आम्हाला 9830003000 वर फोन करा, आम्ही समजावून सांगू.',
+    sign: 'सादर,\nSolarSquare',
+  },
 };
 
 function writeup(a, lang){
-  const b=a.bill, R=a.recon, t=b.terms||{}, W=WU[lang==="hi"?"hi":"en"], out=[];
+  const b=a.bill, R=a.recon, t=b.terms||{}, W=WU[lang] || WU.en, out=[];
+  const L_=WU[lang]?lang:'en';
+  const month=monthYear(b.month,L_), dt=d=>niceDate(d,L_);
   const bullet = s => '• '+s;
   const money = (label,v) => bullet(label+': '+wuRs(v));
 
-  out.push(W.subject(b), '', W.greet, '', W.intro(b), '');
+  out.push(W.subject(b,month), '', W.greet, '', W.intro(b,month), '');
 
   out.push(W.hRecords);
   out.push(bullet(`${W.lImport}: ${wuNum(b.imp)}`));
   out.push(bullet(`${W.lExport}: ${wuNum(b.exp)}`));
   if(a.gen.available && a.genPlausible) out.push(bullet(`${W.lGen}: ${wuNum(b.gen)}`));
-  out.push(bullet(`${W.lPayable}: ${wuRs0(b.payable)}${t.dueDate?`, ${lang==='hi'?'देय':'due by'} ${wuDate(t.dueDate)}`:''}`));
+  out.push(bullet(`${W.lPayable}: ${wuRs0(b.payable)}${t.dueDate?`, ${W.dueBy(wuDate(t.dueDate))}`:''}`));
   out.push('');
 
   out.push(W.hNet, W.net(b.imp, b.exportOffset, a.totalUnits));
@@ -148,12 +188,12 @@ function writeup(a, lang){
      customer should see them before being told anything else. */
   if(a.pay && a.pay.available){
     out.push(W.hPayHist);
-    a.pay.rows.forEach(r=>out.push(bullet(W.phLine(niceDate(r.date), wuRs0(r.amount)))));
+    a.pay.rows.forEach(r=>out.push(bullet(W.phLine(dt(r.date), wuRs0(r.amount)))));
     if(a.pay.monthsSince!=null){
       out.push('');
       out.push(a.pay.monthsSince>=3
-        ? W.phLapsed(niceDate(a.pay.last.date), wuRs0(a.pay.last.amount), a.pay.monthsSince)
-        : W.phRecent(niceDate(a.pay.last.date), wuRs0(a.pay.last.amount)));
+        ? W.phLapsed(dt(a.pay.last.date), wuRs0(a.pay.last.amount), a.pay.monthsSince)
+        : W.phRecent(dt(a.pay.last.date), wuRs0(a.pay.last.amount)));
     }
     out.push('');
   }
@@ -169,14 +209,14 @@ function writeup(a, lang){
        they read as if they contradict each other. */
     reasons.forEach((d,i)=>{
       if(i) out.push('');
-      out.push(stripTags(lang==='hi'?d.hi_t:d.en_t)+'. '+stripTags(lang==='hi'?d.hi:d.en));
+      out.push(stripTags(d[L_+'_t'] ?? d.en_t)+'. '+stripTags(d[L_] ?? d.en));
     });
     out.push('');
   }
 
   if(a.prov.verify.length){
     out.push(W.hVerify);
-    a.prov.verify.forEach(v=>out.push(bullet(stripTags(lang==='hi'?v.hi:v.en))));
+    a.prov.verify.forEach(v=>out.push(bullet(stripTags(v[L_] ?? v.en))));
     out.push('');
   }
 
