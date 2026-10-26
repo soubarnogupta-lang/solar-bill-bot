@@ -401,13 +401,13 @@ function renderHist(a){
   $('hist').innerHTML=`<div class="hgrid">`+H.map(h=>{
     const zero=h.i===0&&h.e===0&&h.g===0, g=vis(h.g);
     return `<div class="hcol${zero?' zero':''}"><div class="hbars">
-      <i style="height:${h.i/max*96}px;background:#C0392B"></i>
-      <i style="height:${h.e/max*96}px;background:#2E86C1"></i>
-      <i style="height:${g/max*96}px;background:#0B6B4A"></i>
+      <i style="height:${h.i/max*96}px;background:var(--c-import)"></i>
+      <i style="height:${h.e/max*96}px;background:var(--c-export)"></i>
+      <i style="height:${g/max*96}px;background:var(--c-gen)"></i>
     </div><div class="hm">${mLabel(h.m,state.LANG)}</div></div>`}).join('')+`</div>
-   <div class="legend"><span><b style="background:#C0392B"></b>${P('Import','आयात','इम्पोर्ट')}</span>
-     <span><b style="background:#2E86C1"></b>${P('Export','निर्यात','एक्सपोर्ट')}</span>
-     <span><b style="background:#0B6B4A"></b>${P('Generation','जनरेशन','जनरेशन')}</span></div>`
+   <div class="legend"><span><b style="background:var(--c-import)"></b>${P('Import','आयात','इम्पोर्ट')}</span>
+     <span><b style="background:var(--c-export)"></b>${P('Export','निर्यात','एक्सपोर्ट')}</span>
+     <span><b style="background:var(--c-gen)"></b>${P('Generation','जनरेशन','जनरेशन')}</span></div>`
    + (a.zeroMonths.length?`<p class="hint" style="color:var(--red)">${P('Months shown in red had no reading recorded.','लाल महीनों में कोई रीडिंग दर्ज नहीं हुई।','लाल रंगातील महिन्यांची कोणतीही रीडिंग नोंदली गेली नाही.')}</p>`:'')
    + (b.hist.some(h=>yieldOf(h.g,b.kw,30)>YIELD_MAX)?`<p class="hint">${P('Some months report impossible generation figures and have been suppressed.','कुछ महीनों का जनरेशन आँकड़ा असंभव है — छिपा दिया गया।','काही महिन्यांचे जनरेशनचे आकडे अशक्य आहेत — ते वगळले आहेत.')}</p>`:'');
 }
