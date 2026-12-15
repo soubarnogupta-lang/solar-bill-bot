@@ -304,8 +304,20 @@
     "_note": "Payable corrected from 1520 to 1540 — same prompt-payment-rebate case as nasik-4kw-jun26.pdf."
   },
   "nagpur-debit-adjustment.pdf": {
-    "expectThrow": "NO_CLOSURE",
-    "_note": "Real bill with a small unmodeled 'DEBIT BILL ADJUSTMENT' (₹62.62) line. Also the regression case for the brute-force-gating fix: wheeling confirms 249 units, so this must throw NO_CLOSURE rather than the old behaviour of silently landing on a coincidentally-matching 107 units."
+    "_note": "Real bill carrying a small 'DEBIT BILL ADJUSTMENT' (Rs 62.62) on the other-charges row. Used to throw NO_CLOSURE because the tariff subtotal (3018.41) is never printed - the column goes straight from duty to the combined 3081.03. Now closes by reading that row. Also still the regression case for brute-force gating: wheeling (398.40 = 249 x 1.60) confirms 249 units, so a coincidentally-matching 107 units must never be reached.",
+    "city": "Nagpur",
+    "kw": 3,
+    "month": "Aug 2026",
+    "bp": 1.03,
+    "days": 31,
+    "imp": 298,
+    "exp": 49,
+    "gen": 91,
+    "totalUnits": 249,
+    "payable": 18530,
+    "facVintage": "read",
+    "adjusted": 0,
+    "continuity": true
   },
   "maharashtra-3.24kw-aug26.pdf": {
     "city": "Maharashtra",
@@ -361,7 +373,7 @@
   },
   "nagpur-4kw-sep26-zero-due.pdf": {
     "city": "Nagpur",
-    "kw": 4.0,
+    "kw": 4,
     "month": "Sep 2026",
     "bp": 1.03,
     "days": 31,
@@ -376,5 +388,53 @@
     "exportOffset": 162,
     "bankOpening": 0,
     "_note": "Reported by the MH pilot: the page-1 payment box is blank because the account is in credit (page 2 shows a net credit of -2,151.97 and a rounded total of 0.00), so nothing is due. The old frequency-based payable guess picked the 5,800.00 SECURITY DEPOSIT printed on page 2 as the amount owed - nine times this cycle's real 640.95 charge - which then manufactured 5,159.05 of arrears and, with payment history in place, headlined as months of non-payment. Guard against all of that: payable must read 0 from page 2, arrears must stay negative (a credit), and the headline must be ZERO_PAYABLE."
+  },
+  "nagpur-4kw-nov26-zero-units.pdf": {
+    "_note": "Net exporter: import 151 fully cancelled by a 151-unit export offset (122 banked), so ZERO billed units. MSEDCL prints the duty line as 0.00; charging 16% of the fixed charge put us Rs 22.40 over the printed total. Also carries Rs 1930 of other charges, and its tariff subtotal (140.00) coincides with the fixed-charge row - closing on that coincidence read a Rs 2500 bill as Rs 140, which is why the printed column is now checked before any search.",
+    "city": "Nagpur",
+    "kw": 4,
+    "month": "Nov 2026",
+    "bp": 1,
+    "days": 30,
+    "imp": 151,
+    "exp": 243,
+    "gen": 340,
+    "totalUnits": 0,
+    "payable": 2500,
+    "facVintage": "read",
+    "adjusted": 0,
+    "continuity": true
+  },
+  "amaravati-5kw-nov26-dup-rate-anchor.pdf": {
+    "_note": "Prints a per-unit figure of exactly 3.96 higher up page 2, earlier in document order than the real slab row. Anchoring on the first match left both rate tables falling back to hardcoded references, and this bill's FAC (0.250/0.450/0.650/0.700/0.700) is a third vintage, so it failed closure by Rs 2.55. The anchor is now qualified by the four rates that must follow it.",
+    "city": "Amaravati",
+    "kw": 5,
+    "month": "Nov 2026",
+    "bp": 0.9,
+    "days": 27,
+    "imp": 432,
+    "exp": 350,
+    "gen": 706,
+    "totalUnits": 44,
+    "payable": 600,
+    "facVintage": "read",
+    "adjusted": 0,
+    "continuity": true
+  },
+  "nagpur-4kw-oct26-other-charges.pdf": {
+    "_note": "Rs 2060 on the other-charges row. Every component we computed (158.40 / 64.00 / 10.00 / 59.58) is printed, but the 431.98 subtotal before the fee is not, so the bill was refused for a charge we had simply never read. FAC here is 0.250/0.500/0.650/0.700/0.700 - a fourth distinct table, weeks from the Amaravati bill's, which is why FAC_A/FAC_B are no longer closure candidates.",
+    "city": "Nagpur",
+    "kw": 4,
+    "month": "Oct 2026",
+    "bp": 0.97,
+    "days": 29,
+    "imp": 349,
+    "exp": 309,
+    "gen": 515,
+    "totalUnits": 40,
+    "payable": 3910,
+    "facVintage": "read",
+    "adjusted": 0,
+    "continuity": true
   }
 }

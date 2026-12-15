@@ -16,6 +16,7 @@ const en={eyebrow:'Your electricity bill',dx:'Why your bill is this much',chg:'W
       ['Wheeling charge','वहन आकार','The cost of carrying the electricity to you over MSEDCL’s wires. Charged per net unit you take from the grid, separately from the price of the electricity.'],
       ['Fuel adjustment charge','इंधन समायोजन आकार','Also shown as FAC or FPPPA. It passes on the change in MSEDCL’s own fuel and power purchase cost. The rate is revised periodically and is printed on your bill each cycle.'],
       ['Electricity duty','वीज शुल्क','A state government tax, charged as a percentage of the charges above — 16% for a residential connection.'],
+      ['Other charges','इतर आकार','Shown on your bill as इतर आकार. A one-time item added to this cycle — a registration or processing fee, or an adjustment to an earlier bill. The bill prints the amount but not always what it is for, so ask MSEDCL to itemise it if it is large.'],
       ['Security deposit','सुरक्षा ठेव','An amount held against your account, usually collected when the connection is taken. It is shown for reference and is NOT part of what this bill asks you to pay.'],
       ['Late payment charge','विलंब आकार','Added if the bill is paid after the due date. Your bill prints the higher amount that applies in that case.'],
       ['Prompt payment rebate','त्वरित भरणा सवलत','A small discount if the bill is paid by the earlier date printed on it.'],

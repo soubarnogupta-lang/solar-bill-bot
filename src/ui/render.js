@@ -130,6 +130,14 @@ function renderRecon(a){
     ['Wheeling charge','वहन आकार',`${u} × ₹1.60`,R.wheeling],
     ['Fuel adjustment','इंधन समायोजन आकार',P('slab-based','स्लैब के हिसाब से','टप्प्यांनुसार'),R.fuel],
     ['Electricity duty','वीज शुल्क','16%',R.duty]];
+  /* MSEDCL prints an "इतर आकार" row between the duty line and this cycle's
+     total — a one-time fee, a debit adjustment, a rounding correction. It is
+     inside R.total, so without a row of its own the five rows above would
+     visibly fail to add up to our own stated figure. Shown only when the
+     bill actually carries one, and named for the row it came from rather
+     than for a composition the bill never states. */
+  if(R.other>0) lines.push(['Other charges','इतर आकार',
+    P('one-time or adjustment','एकमुश्त या समायोजन','एकवेळ किंवा समायोजन'),R.other]);
   const has=!!b.charges, ok=has&&Math.abs(a.delta)<=1;
   $('recon').innerHTML=`<div class="rh"><span>${P('We rebuilt your bill','हमने आपका बिल दोबारा बनाया','आम्ही तुमचे देयक पुन्हा तयार केले')}</span><span>${monthYear(b.month,state.LANG)}</span></div>`
    + lines.map(L_=>`<div class="rrow"><span class="k">${state.LANG==='en'?L_[0]:L_[1]}<em>${L_[2]}</em></span><span>${inr2(L_[3])}</span></div>`).join('')

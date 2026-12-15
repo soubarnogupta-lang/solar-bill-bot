@@ -16,6 +16,18 @@ const WHEEL=1.60, FIXED=140, DUTY=.16, YIELD_MAX=6.5;
    missing reading on the current cycle is handled separately. */
 const YIELD_MIN=0.5;
 
+/* Electricity duty is levied on units supplied, so a bill with no billed
+   units carries none: a net exporter whose export offset cancelled their
+   whole import is charged the fixed charge and nothing else, and MSEDCL
+   prints the duty line as 0.00. Charging 16% of the fixed charge there
+   (₹22.40 on a ₹140 connection) put our rebuild ₹22.40 above the bill's
+   own printed total, so the bill could never close and went to a human
+   instead — seen on two real bills before this was modelled. */
+function dutyOf(units,fixed,energy,wheeling,fuel){
+  if(!(units>0)) return 0;
+  return Math.round((fixed+energy+wheeling+fuel)*DUTY*100)/100;
+}
+
 function telescopic(units,slabs,bp){
   let rem=units,tot=0;
   for(const [w,r] of slabs){ const take=Math.min(rem, w===Infinity?rem:w*bp); if(take<=0) break; tot+=take*r; rem-=take; }
@@ -48,12 +60,19 @@ function marginalRate(u,b){
    the real value in charges.fixed; sample/demo bills always set that to
    140, so this is an exact no-op for them. */
 function fixedOf(b){ return (b.charges && b.charges.fixed!=null) ? b.charges.fixed : FIXED; }
+/* The "other charges" line (इतर आकार) — a one-time fee, a rounding
+   correction — is part of this cycle's own printed charge, so it has to be
+   inside the figure that reconciles against the bill. It defaults to 0, so
+   every bill that carries no such line rebuilds exactly as before. */
+function otherOf(b){ return (b.charges && b.charges.other!=null) ? b.charges.other : 0; }
 function reconstruct(b){
   const fac=facOf(b), fx=fixedOf(b), u=b.totalUnits, bp=b.bp;
   const energy=telescopic(u,slabsOf(b),bp), wheeling=Math.round(u*WHEEL*100)/100, fuel=telescopic(u,fac,bp);
-  const duty=Math.round((fx+energy+wheeling+fuel)*DUTY*100)/100;
-  return {fixed:fx,energy,wheeling,fuel,duty,total:Math.round((fx+energy+wheeling+fuel+duty)*100)/100};
+  const duty=dutyOf(u,fx,energy,wheeling,fuel);
+  const other=otherOf(b);
+  return {fixed:fx,energy,wheeling,fuel,duty,other,
+          total:Math.round((fx+energy+wheeling+fuel+duty+other)*100)/100};
 }
 const yieldOf=(g,kw,days)=>g/(kw*days);
 
-module.exports = { SLABS, FAC_A, FAC_B, WHEEL, FIXED, DUTY, YIELD_MAX, YIELD_MIN, telescopic, marginalRate, reconstruct, yieldOf, facOf, fixedOf, slabsOf };
+module.exports = { SLABS, FAC_A, FAC_B, WHEEL, FIXED, DUTY, YIELD_MAX, YIELD_MIN, telescopic, marginalRate, reconstruct, yieldOf, facOf, fixedOf, slabsOf, otherOf, dutyOf };

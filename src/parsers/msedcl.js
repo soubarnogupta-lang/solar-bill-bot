@@ -1,4 +1,4 @@
-const { SLABS, FAC_A, FAC_B, WHEEL, FIXED, DUTY, telescopic } = require('../engine/tariff.js');
+const { SLABS, FAC_A, FAC_B, WHEEL, FIXED, DUTY, telescopic, dutyOf } = require('../engine/tariff.js');
 
 /* ============================================================
    MSEDCL PDF PARSER
@@ -62,6 +62,31 @@ function meterRow(items,label,page,pick){
   return {curr, prev, cons, y:g.a.y};
 }
 const CURRENCY=/^[\d,]+\.\d{2}$/, DATEISH=/^\d{2}-\d{2}-\d{4}$/;
+
+/* The page-2 breakdown prints its amounts in one right-hand column, in a
+   fixed order that has held on every real bill seen:
+
+     0 fixed charge      1 energy        2 wheeling   3 fuel adjustment
+     4 electricity duty  5 sales tax     6 other charges ("इतर आकार")
+     7 this cycle's own charge ("चालू वीज देयक")
+
+   Reading it gives something no search can: eight figures the bill printed
+   itself, in a known order, which either reconcile against our rebuild or
+   do not. That is what makes the "other charges" line safe to pick up —
+   see the closure block. Currency shape excludes the HSN code and the
+   bare integers elsewhere in the column's x-range; the caller anchors the
+   window by checking row 0 against the fixed charge it already solved. */
+function chargeColumn(items,page){
+  const col=items.filter(i=>i.p===page&&i.x>480&&/^-?[\d,]+\.\d{2}$/.test(i.s))
+                 .sort((a,b)=>a.y-b.y);
+  const rows=[];
+  for(const i of col){
+    if(rows.length && Math.abs(i.y-rows[rows.length-1].y)<3) continue;  // same printed line
+    rows.push({v:toNum(i.s), y:i.y});
+    if(rows.length===8) break;
+  }
+  return rows.length===8 ? rows.map(r=>r.v) : null;
+}
 
 /* The payment box in the top-right of page 1, read by anchoring on its two
    dates rather than fixed coordinates: bill date, then the amount due, then
@@ -239,9 +264,32 @@ function parseMSEDCL(items){
      — the same distinction facTable already carries. */
   let slabs=SLABS, fac=null, vintage=null, facTable=null, slabTable=null;
   let eRow=null, eAnchor=null;
-  for(const pg of [1,2,3,4]){ const g=rowRight(items,'3.96',pg,8); if(g){eRow=g.r; eAnchor=g.a; break;} }
-  if(eRow){ const n=[3.96,...eRow.filter(i=>isNum(i.s)).map(i=>toNum(i.s))].filter(v=>v>1&&v<40).slice(0,5);
-    if(n.length===5){ slabTable=[[100,n[0]],[200,n[1]],[200,n[2]],[500,n[3]],[Infinity,n[4]]]; slabs=slabTable; } }
+  /* `3.96` is the slab-1 energy rate, but it is not a unique string on the
+     page: one real bill printed a per-unit figure of exactly 3.96 higher up
+     page 2, earlier in document order than the rate table. Taking the first
+     match anchored the whole tariff read on that stray token, which has no
+     rate row to its right — so BOTH the slab table and the FAC table below
+     it silently fell back to our hardcoded references, nothing threw, and
+     the bill failed closure by the difference between the real FAC and the
+     guessed one. Identify the anchor by what it is the start of instead of
+     by being first: a real rate row carries four more rates to its right.
+     Same lesson as the meter-row and history-grid bleeds — qualify a
+     positional anchor against the structure it is supposed to introduce. */
+  for(const pg of [1,2,3,4]){
+    const n=anchors(items,'3.96',pg).length;
+    for(let k=0;k<n;k++){
+      const g=rowRight(items,'3.96',pg,8,k);
+      if(!g) continue;
+      const row=[3.96,...g.r.filter(i=>isNum(i.s)).map(i=>toNum(i.s))].filter(v=>v>1&&v<40).slice(0,5);
+      if(row.length===5){
+        eRow=g.r; eAnchor=g.a;
+        slabTable=[[100,row[0]],[200,row[1]],[200,row[2]],[500,row[3]],[Infinity,row[4]]];
+        slabs=slabTable;
+        break;
+      }
+    }
+    if(eAnchor) break;
+  }
   /* the fuel-adjustment-charge row is printed directly below the energy
      slab row, same columns, on every bill we've seen — read it the same
      way instead of matching a fixed enumeration of known FAC vintages.
@@ -269,19 +317,66 @@ function parseMSEDCL(items){
   /* currency-shaped numbers (charge lines, totals) for debugging a closure
      failure without the source PDF — no name/address/consumer-number here. */
   diag.currencyCandidates=[...new Set(items.filter(i=>/^-?\d{2,6}\.\d{2}$/.test(i.s)).map(i=>toNum(i.s)))].sort((a,b)=>a-b);
-  const build=(u,f,fixedCharge)=>{
+  const build=(u,f,fixedCharge,other)=>{
     const fx=fixedCharge===undefined?FIXED:fixedCharge;
+    const o=other||0;
     const e=telescopic(u,slabs,bp), w=Math.round(u*WHEEL*100)/100, fu=telescopic(u,f,bp);
-    const d=Math.round((fx+e+w+fu)*DUTY*100)/100;
-    return {energy:e,wheeling:w,fuel:fu,duty:d,total:Math.round((fx+e+w+fu+d)*100)/100};
+    const d=dutyOf(u,fx,e,w,fu);
+    return {energy:e,wheeling:w,fuel:fu,duty:d,other:o,
+            total:Math.round((fx+e+w+fu+d+o)*100)/100};
   };
   const hit=v=>{const k=Math.round(v*100); return printed.has(k)||printed.has(k+1)||printed.has(k-1)};
 
-  /* verify by searching for our own total among the printed numbers */
+  /* verify by searching for our own total among the printed numbers.
+
+     FAC_A/FAC_B are deliberately NOT candidates here. They were the two
+     vintages in the original sample, and every real bill checked since
+     carries a table matching neither (0.250/0.450/0.650/0.700/0.700 and
+     0.250/0.500/0.650/0.700/0.700 both seen, on bills issued weeks apart).
+     MSEDCL revises FAC often enough that an enumeration of known tables is
+     always behind, and guessing one is worse than refusing: it lets a bill
+     fail by a couple of rupees, which reads as an arithmetic bug, instead
+     of saying plainly that the FAC row could not be read. They stay in
+     tariff.js only as facOf()'s fallback for demo bills, which set
+     facVintage explicitly and never reach this code. */
   let closed=null;
-  const vintages = fac?[[fac,vintage]]:[[FAC_A,'A'],[FAC_B,'B']];
+  const vintages = fac?[[fac,vintage]]:[];
+  if(!vintages.length) throw {code:'NO_FAC_TABLE',diag};
+  /* Strongest evidence first: the bill's own printed breakdown column.
+     Matching five computed charges against five printed rows IN THE PRINTED
+     ORDER, on a column that adds up to its own stated total, is a real
+     reconciliation. The searches below are weaker — they ask only whether
+     our total turns up somewhere among the printed numbers, which a bill
+     can satisfy by coincidence: a net-exporter bill whose whole energy
+     block is zero "closed" on ₹140.00 because the fixed-charge row happens
+     to print that very figure, which left the ₹1,930 other-charges line
+     unread and reported a ₹2,500 bill as ₹140. So try the column first,
+     and fall through unchanged when it cannot be read. */
+  if(totalUnits>=0){
+    const col=chargeColumn(items,P===1?2:P);
+    if(col){
+      const near=(a,b)=>Math.abs(a-b)<=0.01;
+      /* The column has to reconcile with itself first: row 7 is the sum of
+         rows 0-6 on a genuine breakdown, and if it isn't then this isn't the
+         breakdown column and nothing read from it can be trusted. */
+      const sum=Math.round(col.slice(0,7).reduce((t,v)=>t+v,0)*100)/100;
+      if(near(sum,col[7])){
+        outer4: for(const [f,v] of vintages) for(const fx of [col[0]]){
+          const b=build(totalUnits,f,fx);
+          /* and then with us: five computed charges landing on five printed
+             figures, in the printed order, is not a coincidence — so the
+             only thing left unexplained is row 6, the other-charges line. */
+          if(near(b.energy,col[1])&&near(b.wheeling,col[2])&&
+             near(b.fuel,col[3])&&near(b.duty,col[4])){
+            closed={u:totalUnits,f,v,fixed:fx,other:col[6]}; break outer4;
+          }
+        }
+      }
+    }
+  }
+
   outer: for(const [f,v] of vintages){
-    if(totalUnits>0 && hit(build(totalUnits,f).total)){ closed={u:totalUnits,f,v,fixed:FIXED}; break outer; }
+    if(!closed && totalUnits>=0 && hit(build(totalUnits,f).total)){ closed={u:totalUnits,f,v,fixed:FIXED}; break outer; }
   }
   /* the wheeling charge is an exact, independent check on unit count —
      wheeling is always totalUnits × ₹1.60, nothing else on the bill can
@@ -290,7 +385,7 @@ function parseMSEDCL(items){
      didn't close above, so the mismatch must be elsewhere (fixed charge,
      or a line item we don't model) — never a different unit count. */
   const unitsConfirmed = totalUnits>0 && hit(Math.round(totalUnits*WHEEL*100)/100);
-  if(!closed && totalUnits>0){
+  if(!closed && totalUnits>=0){
     /* the fixed/connection charge isn't always our default ₹140 either —
        MSEDCL scales it with sanctioned load, and we've seen ₹130 and
        ₹435 on real bills. Solve for it directly rather than guessing:
@@ -304,15 +399,27 @@ function parseMSEDCL(items){
       if(hit(b.duty)&&hit(b.total)){ closed={u:totalUnits,f,v,fixed:fx}; break outer3; }
     }
   }
+  /* A bill can carry an "इतर आकार" (other charges) line — a one-time fee,
+     a rounding correction — between the duty line and this cycle's own
+     total, and MSEDCL never prints the subtotal that comes before it. Our
+     rebuild is then right to the paisa and still cannot be found among the
+     printed numbers, so the bill is refused for a charge we simply hadn't
+     read. Solve for it, with the same discipline as the fixed charge: only
+     accept a candidate once all four computed charge components are
+     themselves independently printed, because four unrelated figures
+     agreeing is not a coincidence — then the only unknown left is the fee,
+     and it must be a printed number that carries our subtotal onto another
+     printed number. */
   if(!closed && !unitsConfirmed){                // solve for total units (catches retro-adjusted bills)
     outer2: for(const [f,v] of vintages)
       for(let u=1;u<=6000;u++){ if(hit(build(u,f).total)){ closed={u,f,v,fixed:FIXED}; break outer2; } }
   }
-  diag.closure = closed ? {units:closed.u, vintage:closed.v, fixed:closed.fixed} : null;
+  diag.closure = closed ? {units:closed.u, vintage:closed.v, fixed:closed.fixed, other:closed.other||0} : null;
   if(!closed) throw {code:'NO_CLOSURE',diag:{...diag,derivedUnits:totalUnits}};
 
   const facUsed=closed.f; totalUnits=closed.u; const fixedUsed=closed.fixed;
-  const built=build(totalUnits,facUsed,fixedUsed);
+  const otherUsed=closed.other||0;
+  const built=build(totalUnits,facUsed,fixedUsed,otherUsed);
 
   /* split retro-adjusted units off the top summary box, if the bill shows one */
   let billedUnits=imp.cons-adjustedExport, adjusted=0;
@@ -487,7 +594,7 @@ function parseMSEDCL(items){
     facVintage:closed.v, facTable, slabs:slabTable, continuity,
     agreement:agM?agM[1]:'—', yoy:{p:0,c:totalUnits,label:month.split(' ')[0]},
     charges:{fixed:fixedUsed,energy:built.energy,wheeling:built.wheeling,fuel:built.fuel,
-             duty:built.duty,current:built.total,arrears,adj:0},
+             duty:built.duty,other:otherUsed,current:built.total,arrears,adj:0},
     hist, _diag:diag
   };
 }

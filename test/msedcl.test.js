@@ -11,6 +11,22 @@ const assert = require('node:assert/strict');
 
 const { parseMSEDCL } = require('../src/parsers/msedcl.js');
 
+/* Every real MSEDCL bill prints its energy-slab row and, directly below it,
+   the fuel-adjustment row. The parser now refuses a bill whose FAC row it
+   cannot read rather than guessing between two hardcoded vintages that no
+   current bill matches, so a synthetic bill without these rows is not a
+   realistic bill at all — it is one that would be (correctly) refused.
+   These are the reference tables, so every precomputed total below is
+   unchanged: 50 units at bp=1.00 on this FAC table still reconciles to
+   exactly 496.48. Placed well clear of every other synthetic block. */
+function referenceRateRows(){
+  const r = (y, vals) => vals.map((v, i) => ({ s: v, x: 100 + i * 40, x1: 100 + i * 40 + 30, y, p: 1, h: 1000 }));
+  return [
+    ...r(820, ['3.96', '10.80', '15.03', '17.53', '17.53']),
+    ...r(835, ['0.200', '0.400', '0.550', '0.600', '0.600']),
+  ];
+}
+
 function syntheticItems(text, extra){
   return text.split(/\s+/).filter(Boolean).map((s, i) => ({
     s, x: i * 10, x1: i * 10 + 8, y: 100, p: 1, h: 1000, ...extra,
@@ -71,6 +87,7 @@ function meterTableItems(){
     { s: 'Export', x: 100, x1: 108, y: 300, p: 1, h: 1000 },
     { s: 'offset', x: 115, x1: 123, y: 300, p: 1, h: 1000 },
     { s: '169', x: 110, x1: 118, y: 320, p: 1, h: 1000 },
+    ...referenceRateRows(),
   ];
 }
 
@@ -121,6 +138,7 @@ function arrearsSyntheticItems(){
     { s: '2996.00', x: 535, x1: 570, y: 98.3, p: 1, h: 1000 },
     { s: '01-09-2026', x: 523, x1: 570, y: 118.4, p: 1, h: 1000 },
     { s: '500.00', x: 0, x1: 40, y: 680, p: 1, h: 1000 }, // decoy elsewhere on the page
+    ...referenceRateRows(),
   ];
 }
 
@@ -162,6 +180,7 @@ function blankBoxItems(securityDeposit, roundedTotal){
     { s: roundedTotal, x: 529, x1: 558, y: 232.6, p: 2, h: 1000 },
     // the security deposit, printed further down page 2
     { s: securityDeposit, x: 432, x1: 466, y: 338.5, p: 2, h: 1000 },
+    ...referenceRateRows(),
   ];
 }
 
@@ -275,6 +294,7 @@ function gatingSyntheticItems(){
     // dynamic FAC-row path (no slab/FAC table printed in this fixture).
     { s: '0.200', x: 0, x1: 40, y: 640, p: 1, h: 1000 },
     { s: '0.550', x: 100, x1: 140, y: 640, p: 1, h: 1000 },
+    ...referenceRateRows(),
   ];
 }
 
@@ -329,6 +349,7 @@ function historySyntheticItems(){
     // barcode block on a real bill), close enough in x to the old 32px
     // window to have been mistaken for a second history row.
     { s: '90', x: 324.0, x1: 330, y: 696.4, p: 1, h: 1000 },
+    ...referenceRateRows(),
   ];
 }
 
@@ -358,6 +379,7 @@ function historyAtOffset(offset){
     { s: String(i), x: 309.0 + offset, x1: 309 + offset + 9, y, p: 1, h: 1000 },
     { s: String(e), x: 347.0 + offset, x1: 347 + offset + 9, y, p: 1, h: 1000 },
     ...(g === null ? [] : [{ s: String(g), x: 384.5 + offset, x1: 384.5 + offset + 9, y, p: 1, h: 1000 }]),
+    ...referenceRateRows(),
   ];
   return { base, row };
 }
@@ -396,7 +418,7 @@ test('keeps the import/export history of a bill that carries no generation colum
  * range 6-digit number on page 1) through a small table of independently-
  * confirmed PIN-prefix -> city mappings.
  */
-function minimalReconcilingBillItems(){
+function minimalReconcilingBillItems(opts){
   const row = (label, y, curr, prev, mf, cons) => [
     { s: label, x: 0, x1: 8, y, p: 1, h: 1000 },
     { s: String(curr), x: 20, x1: 28, y, p: 1, h: 1000 },
@@ -410,6 +432,7 @@ function minimalReconcilingBillItems(){
     ...row('Generation', 540, 200, 50, 1.0, 150),
     // reconstruct(50 units, FAC-A, bp=1.00) = 496.48 exactly
     { s: '496.48', x: 0, x1: 40, y: 600, p: 1, h: 1000 },
+    ...((opts && opts.rateRows === false) ? [] : referenceRateRows()),
   ];
 }
 
@@ -586,6 +609,7 @@ function sparseGenerationBillItems(){
     { s: '333', x: 353.7, x1: 360, y: 399.4, p: 1, h: 1000 },
     // reconstruct(209 units, FAC-A, bp=1.00) = 2448.99 exactly
     { s: '2448.99', x: 0, x1: 40, y: 600, p: 1, h: 1000 },
+    ...referenceRateRows(),
   ];
 }
 
@@ -640,11 +664,34 @@ test('uses the energy slab rates printed on the bill, not the hardcoded referenc
     'the cost ladder must quote the rate this bill actually charges (₹16.24), not the reference rate (₹14.85)');
 });
 
-test('falls back to the reference slab table when the bill\'s own rate row cannot be read', () => {
+/*
+ * This used to assert that a bill whose rate row can't be read falls back
+ * to the reference tables and still reconciles. That contract is now wrong,
+ * and three real bills are why: they carry FAC tables of
+ * 0.250/0.450/0.650/0.700/0.700 and 0.250/0.500/0.650/0.700/0.700 - issued
+ * weeks apart, matching neither FAC_A nor FAC_B nor each other. An
+ * enumeration of "known" vintages is always behind MSEDCL's revisions, so
+ * the fallback no longer rescues anything; it only converts an honest
+ * "couldn't read the FAC row" into a closure that misses by a rupee or two
+ * and reads like an arithmetic bug. Refuse instead, and say which row.
+ */
+test('refuses rather than guessing a FAC vintage when the rate row cannot be read', () => {
+  const items = [...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'), ...minimalReconcilingBillItems({ rateRows: false })];
+  assert.throws(
+    () => parseMSEDCL(items),
+    (e) => {
+      assert.equal(e.code, 'NO_FAC_TABLE',
+        'an unreadable FAC row must name itself, not surface as NO_CLOSURE or a near-miss total');
+      assert.equal(e.diag.tariff.vintage, null, 'and must not report a vintage it never read');
+      return true;
+    }
+  );
+});
+
+test('uses the reference slab rates only when the bill prints its own FAC row', () => {
   const items = [...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'), ...minimalReconcilingBillItems()];
   const bill = parseMSEDCL(items);
-  assert.equal(bill.slabs, null, 'no readable rate row means no bill-specific table — not a silently wrong one');
-  assert.equal(bill.charges.current, 496.48, 'and the reference table still reconciles exactly for those bills');
+  assert.equal(bill.charges.current, 496.48, 'the reference rates still reconcile exactly for bills that print them');
 });
 
 test('reports generation as unavailable rather than fabricating it from an unrelated number elsewhere on the page', () => {
@@ -653,4 +700,157 @@ test('reports generation as unavailable rather than fabricating it from an unrel
   assert.equal(bill.imp, 433);
   assert.equal(bill.exp, 224);
   assert.equal(bill.gen, null, 'a blank Generation row must report as unavailable, not fabricate a figure from unrelated numbers elsewhere on the page');
+});
+
+
+/* ------------------------------------------------------------------
+   Regression cases for four real bills that all stopped at NO_CLOSURE
+   for different reasons. Synthetic, PII-free reconstructions of each.
+   ------------------------------------------------------------------ */
+
+/* The page-2 breakdown column, as MSEDCL prints it: eight amounts in one
+   right-hand column, fixed order, this cycle's own total last. */
+function chargeColumnItems(vals){
+  return vals.map((v, i) => ({ s: v, x: 520, x1: 552, y: 46.8 + i * 13, p: 2, h: 822 }));
+}
+function meterRows(impCons, expCons, genCons){
+  const row = (label, y, curr, prev, cons) => [
+    { s: label, x: 0, x1: 8, y, p: 1, h: 1000 },
+    { s: String(curr), x: 20, x1: 28, y, p: 1, h: 1000 },
+    { s: String(prev), x: 40, x1: 48, y, p: 1, h: 1000 },
+    { s: '1.0', x: 60, x1: 68, y, p: 1, h: 1000 },
+    { s: String(cons), x: 80, x1: 88, y, p: 1, h: 1000 },
+  ];
+  return [
+    ...row('Import', 500, 1000 + impCons, 1000, impCons),
+    ...row('Export', 520, 2000 + expCons, 2000, expCons),
+    ...row('Generation', 540, 3000 + genCons, 3000, genCons),
+  ];
+}
+
+/*
+ * A net exporter whose export offset cancelled their entire import, so no
+ * units were billed at all. MSEDCL charges the fixed charge and prints the
+ * duty line as 0.00 — duty is levied on units supplied, and none were.
+ * Charging 16% of the fixed charge instead (₹22.40 on ₹140) put the rebuild
+ * ₹22.40 above the bill's own printed total, so the bill could never close
+ * and went to a human. Seen on two real bills a week apart.
+ */
+test('a bill with no billed units carries no duty, and still closes', () => {
+  const items = [
+    ...syntheticItems('MSEDCL SOLAR NET METER (5.00KW) Export: 243 Import: 151 Adjusted: 151 Bank: 92'),
+    ...meterRows(151, 243, 340),
+    ...referenceRateRows(),
+    ...chargeColumnItems(['140.00','0.00','0.00','0.00','0.00','0.00','1930.00','2070.00']),
+  ];
+  const bill = parseMSEDCL(items);
+  assert.equal(bill.totalUnits, 0, 'import fully cancelled by the export offset is zero billed units, not a failure');
+  assert.equal(bill.charges.duty, 0, 'no units supplied means no electricity duty — the bill prints 0.00');
+  assert.equal(bill.charges.energy, 0);
+  assert.equal(bill.charges.wheeling, 0);
+
+  const { analyse } = require('../src/engine/analyse.js');
+  assert.equal(analyse(bill).delta, 0, 'a zero-unit bill must reconcile to exactly ₹0.00 like any other');
+});
+
+/*
+ * The same bill, for a second and nastier reason it failed. Its tariff
+ * subtotal is ₹140.00 — which is also what the fixed-charge row prints. The
+ * old closure check only asked whether our total turned up *somewhere*
+ * among the printed numbers, so it "closed" on that coincidence, never read
+ * the ₹1,930 other-charges row, and reported a ₹2,500 bill as ₹140. The
+ * printed breakdown column is now checked before any such search.
+ */
+test('does not close on a coincidence when the printed column says otherwise', () => {
+  const items = [
+    ...syntheticItems('MSEDCL SOLAR NET METER (5.00KW) Export: 243 Import: 151 Adjusted: 151 Bank: 92'),
+    ...meterRows(151, 243, 340),
+    ...referenceRateRows(),
+    ...chargeColumnItems(['140.00','0.00','0.00','0.00','0.00','0.00','1930.00','2070.00']),
+  ];
+  const bill = parseMSEDCL(items);
+  assert.equal(bill.charges.other, 1930, 'the other-charges row must be read, not left on the page');
+  assert.equal(bill.charges.current, 2070,
+    "this cycle's own charge is what the bill prints (2070), not the tariff subtotal that happens to equal a single row (140)");
+});
+
+/*
+ * A real bill printed a per-unit figure of exactly 3.96 higher up page 2 —
+ * earlier in document order than the energy-slab row it anchors on. Taking
+ * the first match anchored the whole tariff read on a token with no rate row
+ * to its right, so BOTH the slab table and the FAC table below it silently
+ * fell back to hardcoded references. Nothing threw; the bill just failed
+ * closure by the gap between the real FAC and the guessed one. Same lesson
+ * as the meter-row and history-grid bleeds: qualify a positional anchor
+ * against the structure it is supposed to introduce.
+ */
+test('ignores a stray 3.96 that is not the start of a rate row', () => {
+  const stray = { s: '3.96', x: 450, x1: 470, y: 264, p: 1, h: 1000 };   // nothing to its right
+  const items = [
+    ...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'),
+    stray,                                   // deliberately before the real row
+    ...minimalReconcilingBillItems(),
+  ];
+  const bill = parseMSEDCL(items);
+  assert.equal(bill.facVintage, 'read',
+    'the FAC row sits below the real slab row — anchoring on the stray loses it silently');
+  assert.deepEqual(bill.slabs, [[100, 3.96], [200, 10.80], [200, 15.03], [500, 17.53], [Infinity, 17.53]]);
+  assert.equal(bill.charges.current, 496.48, 'and the bill still closes exactly');
+});
+
+/*
+ * "इतर आकार" (other charges) — a one-time fee, a debit adjustment, a
+ * rounding correction — sits between the duty line and this cycle's own
+ * total, and MSEDCL never prints the subtotal that comes before it. Two real
+ * bills (₹2,060 and ₹62.62) were refused for a charge we had simply never
+ * read, with every component we did compute printed correctly on the page.
+ */
+test('reads the other-charges row and includes it in this cycle\'s charge', () => {
+  const items = [
+    ...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'),
+    ...minimalReconcilingBillItems(),
+    ...chargeColumnItems(['140.00','198.00','80.00','10.00','68.48','0.00','2060.00','2556.48']),
+  ];
+  const bill = parseMSEDCL(items);
+  assert.equal(bill.totalUnits, 50);
+  assert.equal(bill.charges.other, 2060);
+  assert.equal(bill.charges.current, 2556.48,
+    'the fee is part of what the bill charges this cycle, so it belongs inside the figure that reconciles');
+
+  const { analyse } = require('../src/engine/analyse.js');
+  assert.equal(analyse(bill).delta, 0,
+    'reconstruct() must pick the fee up too, or the confidence check contradicts the parser');
+});
+
+/*
+ * The column is only trusted when it reconciles against itself. A column
+ * whose stated total is not the sum of its own rows is not the breakdown
+ * column, and nothing read from it — least of all a fee — can be believed.
+ */
+test('ignores a breakdown column that does not add up', () => {
+  const items = [
+    ...syntheticItems('MSEDCL SOLAR NET METER (5.00KW)'),
+    ...minimalReconcilingBillItems(),
+    ...chargeColumnItems(['140.00','198.00','80.00','10.00','68.48','0.00','2060.00','9999.99']),
+  ];
+  const bill = parseMSEDCL(items);
+  assert.equal(bill.charges.other, 0, 'a column that contradicts itself must not contribute a fee');
+  assert.equal(bill.charges.current, 496.48, 'the bill falls back to closing on its printed total, as before');
+});
+
+/*
+ * The rebuild panel lists each charge as its own row and then states our
+ * total. Folding the other-charges line into the total without giving it a
+ * row made those rows visibly fail to add up on screen — the kind of defect
+ * that reads, to a customer, as the tool not being able to do arithmetic.
+ * Assert the invariant the panel depends on, for every charge we display.
+ */
+test('every charge in the rebuild is itemised, so the rows add up to the total', () => {
+  const { reconstruct } = require('../src/engine/tariff.js');
+  const b = { totalUnits: 50, bp: 1.0, facVintage: 'A', charges: { fixed: 140, other: 2060 } };
+  const R = reconstruct(b);
+  const rows = R.fixed + R.energy + R.wheeling + R.fuel + R.duty + R.other;
+  assert.equal(Math.round(rows * 100) / 100, R.total,
+    'the itemised rows must sum to the stated total — any charge inside the total needs a row of its own');
+  assert.ok(R.other > 0, 'and the other-charges line must survive into the breakdown, not just the total');
 });
