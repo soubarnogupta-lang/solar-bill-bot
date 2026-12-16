@@ -1,9 +1,17 @@
 node_modules/
 dist/
 
-# Bill PDFs contain real customer names, addresses and consumer numbers.
+# Bills contain real customer names, addresses and consumer numbers.
 # Only fixtures/expected.json (the derived ground truth) is committed.
+# Photos as well as PDFs: roughly a fifth of real MP bills arrive as a
+# WhatsApp JPEG or a screenshot, and those route to human review, so a
+# stray one landing in fixtures/ is a realistic way to commit PII.
 fixtures/**/*.pdf
+fixtures/**/*.jpg
+fixtures/**/*.jpeg
+fixtures/**/*.png
+fixtures/**/*.webp
+fixtures/**/*.heic
 E-Bills/
 
 # Local Netlify folder

@@ -26,6 +26,7 @@ const OUT = path.join(ROOT, 'dist', 'index.html');
 const MANIFEST = [
   'util.js',
   'engine/tariff.js',
+  'engine/tariff-mp.js',
   'engine/diagnose.js',
   'engine/provenance.js',
   'engine/writeup.js',
@@ -33,6 +34,7 @@ const MANIFEST = [
   'engine/analyse.js',
   'parsers/extract.js',
   'parsers/msedcl.js',
+  'parsers/mp.js',
   'parsers/index.js',
   'copy/en.js',
   'copy/hi.js',

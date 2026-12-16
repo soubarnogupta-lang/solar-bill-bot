@@ -2,6 +2,10 @@ const { state } = require('./state.js');
 const { $, inr, inr2, T, P } = require('./dom.js');
 const { analyse } = require('../engine/analyse.js');
 const { reconstruct, marginalRate, YIELD_MAX, yieldOf, facOf, fixedOf } = require('../engine/tariff.js');
+const { MP_RATES_CONFIRMED, MP_BANDS, ladderAllowedMP, marginalRateMP, reconstructMP } = require('../engine/tariff-mp.js');
+/* Who actually issued this bill. MSEDCL is the fallback only because
+   bills parsed before the MP work carry no discomName. */
+const DNAME=a=>(a&&a.bill&&a.bill.discomName)||'MSEDCL';
 const { mLabel, niceDate, monthYear } = require('../util.js');
 const { L } = require('../copy/index.js');
 const { writeup } = require('../engine/writeup.js');
@@ -56,7 +60,7 @@ function render(){
     <h3>${T(d,'t')}</h3><p>${T(d)}</p></div>`).join('');
 
   renderChange(a); renderLadder(a); renderRecon(a); renderPay(a); renderProv(a); renderWriteup(a);
-  renderGlossary(); renderPayHistory(a); renderRemarks(a); renderHist(a); renderQA(a); renderActs(a);
+  renderGlossary(a); renderPayHistory(a); renderRemarks(a); renderHist(a); renderQA(a); renderActs(a);
   renderFeedback();
   if(state.VIEW==='agent') renderRail(a);
 }
@@ -67,12 +71,17 @@ function gloss(a){
     "We can't work out what your home actually used, because this bill doesn't carry usable generation data. We can only show what moved to and from the grid.",
     'इस बिल से आपके घर की असली खपत नहीं निकाली जा सकती, क्योंकि जनरेशन का भरोसेमंद आँकड़ा नहीं है। हम सिर्फ़ ग्रिड की आवाजाही दिखा सकते हैं।',
     'या देयकावरून तुमच्या घराचा प्रत्यक्ष वापर काढता येत नाही, कारण त्यावर वापरण्यायोग्य जनरेशनचा आकडा नाही. आम्ही फक्त ग्रिडकडे गेलेली आणि ग्रिडमधून आलेली वीज दाखवू शकतो.')}</p>`;
-  const would=reconstruct({...b,totalUnits:a.consumption}).total;
+  /* Rebuild the counterfactual with the bill's OWN tariff. Running
+     MSEDCL's reconstruct() on an MP bill quoted a rupee figure built
+     from a wheeling charge and a 16% duty that MP does not levy. */
+  const rebuild=b.engine==='mp'?reconstructMP:reconstruct;
+  const would=rebuild({...b,totalUnits:a.consumption}).total;
   const u=a.totalUnits.toLocaleString('en-IN');
+  const d=DNAME(a);
   return `<p class="gloss">${P(
-    `Without solar this same month would have cost about <b>${inr(would)}</b>. The <b>${u}</b> units you were billed for is a separate figure from the usage above — MSEDCL nets what you sent to the grid directly against what you took from it.`,
-    `सोलर के बिना यही महीना लगभग <b>${inr(would)}</b> का पड़ता। आपको जिन <b>${u}</b> यूनिट का बिल मिला, वह ऊपर की गणना से अलग संख्या है — MSEDCL आपकी भेजी यूनिट सीधे आपकी ली यूनिट में से घटा देती है।`,
-    `सौर ऊर्जेशिवाय हाच महिना सुमारे <b>${inr(would)}</b> चा पडला असता. ज्या <b>${u}</b> युनिटचे तुम्हाला देयक लागले तो वरील वापरापेक्षा वेगळा आकडा आहे — MSEDCL तुम्ही ग्रिडला पाठवलेली युनिट थेट तुम्ही घेतलेल्या युनिटमधून वजा करते.`)}</p>`;
+    `Without solar this same month would have cost about <b>${inr(would)}</b>. The <b>${u}</b> units you were billed for is a separate figure from the usage above — ${d} nets what you sent to the grid directly against what you took from it.`,
+    `सोलर के बिना यही महीना लगभग <b>${inr(would)}</b> का पड़ता। आपको जिन <b>${u}</b> यूनिट का बिल मिला, वह ऊपर की गणना से अलग संख्या है — ${d} आपकी भेजी यूनिट सीधे आपकी ली यूनिट में से घटा देती है।`,
+    `सौर ऊर्जेशिवाय हाच महिना सुमारे <b>${inr(would)}</b> चा पडला असता. ज्या <b>${u}</b> युनिटचे तुम्हाला देयक लागले तो वरील वापरापेक्षा वेगळा आकडा आहे — ${d} तुम्ही ग्रिडला पाठवलेली युनिट थेट तुम्ही घेतलेल्या युनिटमधून वजा करते.`)}</p>`;
 }
 
 function renderChange(a){
@@ -101,43 +110,56 @@ function renderChange(a){
 }
 
 function renderLadder(a){
-  const b=a.bill, bp=b.bp, u=a.totalUnits;
-  const bands=[[0,100],[100,300],[300,500],[500,1000]];
-  const rates=bands.map(([lo])=>marginalRate(lo*bp+1,b)), max=Math.max(...rates);
+  const b=a.bill, isMP=b.engine==='mp', u=a.totalUnits;
+  /* "One more unit costs you Rs X" is the most actionable thing on the
+     page and the easiest to get wrong, so the whole section is withheld
+     rather than shown on a rate we cannot defend. */
+  /* Two gates for MP. The flag is the state-wide kill switch; the
+     closure is the per-bill one. A bill whose printed energy charge we
+     could not reproduce is a bill whose schedule we do not know, and
+     quoting a per-unit figure off it would be a guess dressed as
+     arithmetic. 13 of 33 sampled MP bills fail this and show no ladder. */
+  if(isMP && !ladderAllowedMP(b)){ $('sec-lad').style.display='none'; return; }
+  /* MP does not scale slab widths by the bill period and its boundaries
+     are 50/150/300, not MSEDCL's 100/300/500. Drawing MSEDCL's rungs on
+     an MP bill would label them with boundaries that bill does not have. */
+  const bp=isMP?1:b.bp;
+  const bands=isMP?MP_BANDS:[[0,100],[100,300],[300,500],[500,1000]];
+  const rate=isMP?marginalRateMP:marginalRate;
+  const rates=bands.map(([lo])=>rate(lo*bp+1,b));
+  /* A bill that cannot supply the inputs gets no ladder at all, rather
+     than a row of blanks or a NaN. */
+  if(rates.some(r=>r==null||!isFinite(r))){ $('sec-lad').style.display='none'; return; }
+  $('sec-lad').style.display='';
+  const max=Math.max(...rates), last=bands.length-1;
   $('ladder').innerHTML=bands.map(([lo,hi],i)=>{
     /* a band covers the units *after* the previous boundary, so the label
        starts one past it — otherwise the boundary unit reads as belonging
        to both rows (the bill itself prints them the same way: 0-100,
        101-300, 301-500). */
-    const s=Math.round(lo*bp),e=Math.round(hi*bp),here=u>s&&u<=(i===3?Infinity:e);
-    const from=i===0?0:s+1;
-    return `<div class="rung${here?' here':''}"><span class="rg">${i===3?from+'+':from+'–'+e}</span>
+    const open=i===last;
+    const st=Math.round(lo*bp), e=open?Infinity:Math.round(hi*bp);
+    const here=u>st&&(open||u<=e);
+    const from=i===0?0:st+1;
+    return `<div class="rung${here?' here':''}"><span class="rg">${open?from+'+':from+'–'+e}</span>
       <span class="bar" style="width:${Math.round(rates[i]/max*54)}%"></span>
       <span class="rt">₹${rates[i].toFixed(2)}</span>
       ${here?`<span class="you">${P('You are here','आप यहाँ','तुम्ही इथे')}</span>`:''}</div>`}).join('')
-   + `<p class="hint">${P(
+   + `<p class="hint">${isMP?P(
+      `All-in cost of one more unit taken from the grid — the slab rate, plus the fuel surcharge and duty at the shares your own bill shows, plus <b>₹2.00</b> of fixed charge. That last part surprises people: your fixed charge is not fixed. It rises ₹30 for every 15 units you import, so importing less lowers it too.`,
+      `ग्रिड से ली गई एक और यूनिट की कुल लागत — स्लैब दर, साथ में आपके अपने बिल में दिख रहे अनुपात से फ्यूल सरचार्ज और ड्यूटी, और <b>₹2.00</b> फिक्स्ड चार्ज। आख़िरी बात चौंकाती है: आपका फिक्स्ड चार्ज फिक्स नहीं है। हर 15 यूनिट इम्पोर्ट पर यह ₹30 बढ़ता है, इसलिए इम्पोर्ट घटाने से यह भी घटता है।`,
+      `ग्रिडमधून घेतलेल्या आणखी एका युनिटची एकूण किंमत — टप्पा-दर, तुमच्याच देयकात दिसणाऱ्या प्रमाणात इंधन अधिभार व वीज शुल्क, आणि <b>₹2.00</b> स्थिर आकार. शेवटचा भाग अनेकांना नवा असतो: तुमचा स्थिर आकार स्थिर नाही. दर 15 युनिट आयातीमागे तो ₹30 ने वाढतो, त्यामुळे आयात कमी केली की तोही कमी होतो.`)
+     :P(
       `All-in cost of one more unit — energy, wheeling, fuel adjustment and 16% duty. Slab boundaries scale with the bill period (${bp.toFixed(2)}).`,
       `प्रति यूनिट कुल लागत — एनर्जी, व्हीलिंग, फ्यूल एडजस्टमेंट और 16% ड्यूटी मिलाकर। स्लैब की सीमाएँ बिल अवधि (${bp.toFixed(2)}) के हिसाब से बदलती हैं।`,
       `आणखी एका युनिटची एकूण किंमत — वीज, वहन, इंधन समायोजन आणि १६% वीज शुल्क मिळून. टप्प्यांच्या मर्यादा देयक कालावधीनुसार (${bp.toFixed(2)}) बदलतात.`)}</p>`;
 }
 
-function renderRecon(a){
-  const b=a.bill,R=a.recon,u=a.totalUnits,bp=b.bp;
-  /* The second label is MSEDCL's own Marathi term, which the bill prints —
-     so Hindi and Marathi readers both see the words on their own copy. */
-  const lines=[['Fixed charge','स्थिर आकार',P('flat','एकमुश्त','ठरलेला'),R.fixed],
-    ['Energy charge','वीज आकार',P(`${u} units, slabs × ${bp.toFixed(2)}`,`${u} यूनिट, स्लैब × ${bp.toFixed(2)}`,`${u} युनिट, टप्पे × ${bp.toFixed(2)}`),R.energy],
-    ['Wheeling charge','वहन आकार',`${u} × ₹1.60`,R.wheeling],
-    ['Fuel adjustment','इंधन समायोजन आकार',P('slab-based','स्लैब के हिसाब से','टप्प्यांनुसार'),R.fuel],
-    ['Electricity duty','वीज शुल्क','16%',R.duty]];
-  /* MSEDCL prints an "इतर आकार" row between the duty line and this cycle's
-     total — a one-time fee, a debit adjustment, a rounding correction. It is
-     inside R.total, so without a row of its own the five rows above would
-     visibly fail to add up to our own stated figure. Shown only when the
-     bill actually carries one, and named for the row it came from rather
-     than for a composition the bill never states. */
-  if(R.other>0) lines.push(['Other charges','इतर आकार',
-    P('one-time or adjustment','एकमुश्त या समायोजन','एकवेळ किंवा समायोजन'),R.other]);
+/* The shared ledger body: both tariff engines produce a list of
+   {label, localLabel, note, amount} rows and the same total/printed/
+   difference footer, so only the rows themselves differ by state. */
+function renderLedger(a,lines){
+  const b=a.bill,R=a.recon;
   const has=!!b.charges, ok=has&&Math.abs(a.delta)<=1;
   $('recon').innerHTML=`<div class="rh"><span>${P('We rebuilt your bill','हमने आपका बिल दोबारा बनाया','आम्ही तुमचे देयक पुन्हा तयार केले')}</span><span>${monthYear(b.month,state.LANG)}</span></div>`
    + lines.map(L_=>`<div class="rrow"><span class="k">${state.LANG==='en'?L_[0]:L_[1]}<em>${L_[2]}</em></span><span>${inr2(L_[3])}</span></div>`).join('')
@@ -159,6 +181,48 @@ function renderRecon(a){
   setTimeout(()=>$('delta')?.classList.add('on'),140+rows.length*95);
 }
 
+function renderRecon(a){
+  const b=a.bill,R=a.recon,u=a.totalUnits,bp=b.bp;
+  /* The second label is MSEDCL's own Marathi term, which the bill prints —
+     so Hindi and Marathi readers both see the words on their own copy. */
+  /* MP's bill is built from different components entirely — there is no
+     wheeling charge, the duty is not a flat 16%, and there are fuel
+     surcharge, CCB and rebate lines MSEDCL has no equivalent of. The
+     second label here is Hindi rather than Marathi, because that is the
+     language MP bills and MP customers actually use. Rows are omitted
+     when zero so the visible lines always add up to the stated total. */
+  if(b.engine==='mp'){
+    const c=b.charges||{};
+    const mpLines=[
+      /* Not "by sanctioned load" — MP derives it from import. */
+      ['Fixed charge','स्थिर शुल्क',P('₹30 per 15 units imported','हर 15 यूनिट इम्पोर्ट पर ₹30'),R.fixed],
+      ['Energy charge','ऊर्जा शुल्क',P(`${u} units · slabs 50/150/300`,`${u} यूनिट · स्लैब 50/150/300`),R.energy],
+      ['Fuel & power purchase surcharge','ईंधन एवं पावर परचेज़ अधिभार',P('FPPAS','FPPAS'),R.fppas],
+      ['Electricity duty','विद्युत शुल्क',P('on units supplied','आपूर्ति यूनिट पर'),R.duty]
+    ];
+    if(R.ccb) mpLines.push(['CCB adjustment','CCB समायोजन',P('as printed','जैसा छपा है'),R.ccb]);
+    if(R.rebates) mpLines.push(['Rebates & charges','छूट एवं शुल्क',
+      P('rebates, incentives, instalments','छूट, प्रोत्साहन, किस्तें'),R.rebates]);
+    if(R.subsidy) mpLines.push(['Government subsidy','सरकारी सब्सिडी',P('M.P. Govt.','म.प्र. सरकार'),R.subsidy]);
+    renderLedger(a,mpLines);
+    return;
+  }
+  const lines=[['Fixed charge','स्थिर आकार',P('flat','एकमुश्त','ठरलेला'),R.fixed],
+    ['Energy charge','वीज आकार',P(`${u} units, slabs × ${bp.toFixed(2)}`,`${u} यूनिट, स्लैब × ${bp.toFixed(2)}`,`${u} युनिट, टप्पे × ${bp.toFixed(2)}`),R.energy],
+    ['Wheeling charge','वहन आकार',`${u} × ₹1.60`,R.wheeling],
+    ['Fuel adjustment','इंधन समायोजन आकार',P('slab-based','स्लैब के हिसाब से','टप्प्यांनुसार'),R.fuel],
+    ['Electricity duty','वीज शुल्क','16%',R.duty]];
+  /* MSEDCL prints an "इतर आकार" row between the duty line and this cycle's
+     total — a one-time fee, a debit adjustment, a rounding correction. It is
+     inside R.total, so without a row of its own the five rows above would
+     visibly fail to add up to our own stated figure. Shown only when the
+     bill actually carries one, and named for the row it came from rather
+     than for a composition the bill never states. */
+  if(R.other>0) lines.push(['Other charges','इतर आकार',
+    P('one-time or adjustment','एकमुश्त या समायोजन','एकवेळ किंवा समायोजन'),R.other]);
+  renderLedger(a,lines);
+}
+
 /* Payment terms, shown only where the bill itself prints them — the due
    date and the two figures either side of it. Every number here is read
    off the bill rather than derived, which is why the section hides
@@ -177,19 +241,25 @@ function renderPay(a){
   h+=row('due',`${l.payDue} — ${l.payBy} <b>${d(t.dueDate)}</b>`,b.payable,'');
   if(t.afterDue!=null)
     h+=row('late',`${l.payLate} <b>${d(t.dueDate)}</b>`,t.afterDue,`+${inr2(t.lateFee)} ${l.payExtra}`);
-  $('pay').innerHTML=h+`<p class="hint">${l.payNote}</p>`;
+  $('pay').innerHTML=h+`<p class="hint">${l.payNote(DNAME(a))}</p>`;
 }
 
 /* Plain definitions of every charge line, placed straight after the
    breakdown that uses them. Each carries the Marathi term MSEDCL prints,
    so a customer can match the explanation to the words on their own
    copy rather than to our translation of them. */
-function renderGlossary(){
+function renderGlossary(a){
   const l=L[state.LANG];
   $('h-gloss').textContent=l.gloss;
-  $('gloss').innerHTML=`<p class="gl-sub">${l.glossSub}</p>`
-    + l.glossary.map(([term,native,def])=>`<div class="glrow">
-        <div class="glt">${term}${state.LANG==='en'?` <span class="gln">${native}</span>`:''}</div>
+  /* MP bills carry none of MSEDCL's charges and print their labels in
+     English rather than Marathi, so the two states get different
+     glossaries. Showing a customer an explanation of a wheeling charge
+     their bill does not have is worse than showing nothing. */
+  const isMP=a.bill.engine==='mp';
+  const sub=isMP?l.glossSubMP:l.glossSub, entries=isMP?l.glossaryMP:l.glossary;
+  $('gloss').innerHTML=`<p class="gl-sub">${sub}</p>`
+    + entries.map(([term,native,def])=>`<div class="glrow">
+        <div class="glt">${term}${state.LANG==='en'&&native!==term?` <span class="gln">${native}</span>`:''}</div>
         <div class="gld">${def}</div></div>`).join('');
 }
 
@@ -226,8 +296,8 @@ function renderProv(a){
   $('prov').innerHTML=
       group('bill',l.provBill,l.provBillS,kv(p.bill))
     + group('ours',l.provOurs,l.provOursS,kv(p.ours))
-    + group('verify',l.provVerify,l.provVerifyS,notes(p.verify))
-    + `<p class="pdis">${l.provDisclaim}</p>`;
+    + group('verify',l.provVerify(DNAME(a)),l.provVerifyS,notes(p.verify))
+    + `<p class="pdis">${l.provDisclaim(DNAME(a))}</p>`;
 }
 
 /* The closure note, rendered as plain text an agent can copy straight
@@ -422,10 +492,20 @@ function renderHist(a){
 
 function renderQA(a){
   const b=a.bill,fx=fixedOf(b),floor=Math.round(fx*1.16),fac=facOf(b);
+  /* Three of the questions below describe MSEDCL's wheeling charge and
+     its flat 16% duty, and two quote marginal rates. None of that is true
+     in MP, so they are answered from MP's own printed components
+     instead — a confidently wrong answer about someone's bill is worse
+     than a shorter list. */
+  const isMP=b.engine==='mp', C=b.charges||{};
   /* [en, hi, mr] per question and answer */
   const Q=[
    {q:[`Why isn't my bill zero?`,'मेरा बिल शून्य क्यों नहीं है?','माझे देयक शून्य का नाही?'],
-    a:[`Two reasons. A fixed charge of <b>₹${fx}</b> plus duty applies whatever you use — about <b>₹${floor}</b>. And a wheeling charge of <b>₹1.60</b> applies to every net unit you take from the grid, which came to <b>${inr2(a.recon.wheeling)}</b> here.`,
+    a: isMP
+      ? [`Because solar offsets the units, not the charges that sit on them. You still imported units after dark, and three separate lines are worked out from that import: the energy itself, electricity duty (<b>${inr2(C.duty||0)}</b> here) and the fuel &amp; power purchase surcharge (<b>${inr2(C.fppas||0)}</b>). The "fixed charges" line — <b>${inr2(C.fixed||0)}</b> — is worked out from your import too, at ₹30 per 15 units, so it is not a floor you cannot move. Importing less brings all four down together.`,
+         `क्योंकि सोलर यूनिट घटाता है, उन पर लगने वाले चार्ज अपने आप नहीं हटते। अंधेरे के बाद आपने ग्रिड से यूनिट लीं, और उसी इम्पोर्ट से तीन अलग लाइनें बनती हैं: ख़ुद एनर्जी, बिजली ड्यूटी (यहाँ <b>${inr2(C.duty||0)}</b>) और फ्यूल एवं पावर परचेज़ सरचार्ज (<b>${inr2(C.fppas||0)}</b>)। "फिक्स्ड चार्ज" वाली लाइन — <b>${inr2(C.fixed||0)}</b> — भी आपके इम्पोर्ट से ही बनती है, हर 15 यूनिट पर ₹30, इसलिए वह कोई न हटने वाली हद नहीं है। इम्पोर्ट घटाने पर ये चारों साथ घटते हैं।`,
+         `कारण सौर ऊर्जा युनिट कमी करते, त्यांवर लागणारे आकार आपोआप जात नाहीत. अंधार पडल्यावर तुम्ही ग्रिडमधून युनिट घेतली, आणि त्याच आयातीवरून तीन वेगळ्या ओळी ठरतात: वीज स्वतः, वीज शुल्क (येथे <b>${inr2(C.duty||0)}</b>) आणि इंधन व वीज खरेदी अधिभार (<b>${inr2(C.fppas||0)}</b>). "स्थिर आकार" ही ओळसुद्धा — <b>${inr2(C.fixed||0)}</b> — तुमच्या आयातीवरूनच ठरते, दर 15 युनिटमागे ₹30, त्यामुळे ती न हलणारी मर्यादा नाही. आयात कमी केल्यास या चारही कमी होतात.`]
+      : [`Two reasons. A fixed charge of <b>₹${fx}</b> plus duty applies whatever you use — about <b>₹${floor}</b>. And a wheeling charge of <b>₹1.60</b> applies to every net unit you take from the grid, which came to <b>${inr2(a.recon.wheeling)}</b> here.`,
        `दो वजहें। <b>₹${fx}</b> फिक्स्ड चार्ज और ड्यूटी हर हाल में लगती है — लगभग <b>₹${floor}</b>। और ग्रिड से ली गई हर नेट यूनिट पर <b>₹1.60</b> व्हीलिंग चार्ज, जो यहाँ <b>${inr2(a.recon.wheeling)}</b> बना।`,
        `दोन कारणे. वापर कितीही असो, <b>₹${fx}</b> स्थिर आकार आणि त्यावरील वीज शुल्क लागतेच — सुमारे <b>₹${floor}</b>. आणि ग्रिडमधून घेतलेल्या प्रत्येक निव्वळ युनिटवर <b>₹1.60</b> वहन आकार, जो इथे <b>${inr2(a.recon.wheeling)}</b> झाला.`]},
    {q:['My solar generated electricity, so why did I import at all?','सोलर बिजली बना रहा था तो ग्रिड से क्यों ली?','सौर संच वीज तयार करत होता, मग ग्रिडमधून का घेतली?'],
@@ -436,11 +516,21 @@ function renderQA(a){
       : [`Solar only makes electricity in daylight. After dark your house runs entirely on the grid, which is why you drew <b>${b.imp}</b> units.`,
          `सोलर सिर्फ़ दिन में बिजली बनाता है। रात में घर पूरी तरह ग्रिड पर चलता है, इसीलिए <b>${b.imp}</b> यूनिट ली गईं।`,
          `सौर ऊर्जा फक्त दिवसाउजेडी तयार होते. अंधार पडल्यावर घर पूर्णपणे ग्रिडवर चालते, म्हणूनच <b>${b.imp}</b> युनिट घेतली गेली.`]},
-   {q:['What is a wheeling charge?','व्हीलिंग चार्ज क्या है?','वहन आकार म्हणजे काय?'],
+   isMP
+   ? {q:['What is the fuel & power purchase surcharge?','फ्यूल एवं पावर परचेज़ सरचार्ज क्या है?','इंधन व वीज खरेदी अधिभार म्हणजे काय?'],
+      a:[`It passes on what it actually cost your DISCOM to buy power that month, so the rate moves month to month rather than being fixed. On this bill it came to <b>${inr2(C.fppas||0)}</b>. It is charged on the units you imported, so lowering your import lowers it too.`,
+         `उस महीने आपकी बिजली कंपनी को बिजली खरीदने में जो वास्तविक लागत आई, वह इसमें जुड़ती है — इसलिए इसका रेट हर महीने बदलता है, तय नहीं होता। इस बिल में यह <b>${inr2(C.fppas||0)}</b> रहा। यह आपकी ली गई यूनिट पर लगता है, इसलिए इम्पोर्ट घटने पर यह भी घटता है।`,
+         `त्या महिन्यात तुमच्या वीज कंपनीला वीज विकत घेण्यासाठी प्रत्यक्ष जो खर्च आला तो यात येतो, त्यामुळे याचा दर दर महिन्याला बदलतो. या देयकात तो <b>${inr2(C.fppas||0)}</b> होता. तो घेतलेल्या युनिटवर लागतो, त्यामुळे आयात कमी झाली की तोही कमी होतो.`]}
+   : {q:['What is a wheeling charge?','व्हीलिंग चार्ज क्या है?','वहन आकार म्हणजे काय?'],
     a:[`It is what MSEDCL charges for carrying electricity to your home over its wires, at <b>₹1.60</b> per net unit. It is separate from the cost of the electricity itself and it does not go away with solar.`,
        `यह वह शुल्क है जो MSEDCL अपनी लाइनों से बिजली आपके घर तक पहुँचाने के लिए लेती है — <b>₹1.60</b> प्रति नेट यूनिट। यह बिजली की कीमत से अलग है और सोलर लगने पर भी लगता रहता है।`,
        `MSEDCL आपल्या वाहिन्यांवरून वीज तुमच्या घरापर्यंत पोहोचवण्यासाठी घेते तो आकार — प्रति निव्वळ युनिट <b>₹1.60</b>. तो विजेच्या स्वतःच्या किमतीपेक्षा वेगळा आहे आणि सौर संच असला तरी लागतोच.`]},
-   {q:['Why did my units go up a little but the bill go up a lot?','यूनिट थोड़ी बढ़ीं पर बिल बहुत बढ़ा, क्यों?','युनिट थोडी वाढली पण देयक खूप वाढले, असे का?'],
+   isMP
+   ? {q:['Why did my units go up a little but the bill go up a lot?','यूनिट थोड़ी बढ़ीं पर बिल बहुत बढ़ा, क्यों?','युनिट थोडी वाढली पण देयक खूप वाढले, असे का?'],
+      a:[`Because the rate climbs in steps. The first 50 units are charged at the lowest rate, the next 100 higher, the next 150 higher again, and everything past 300 units at the top rate. Once you cross into a higher step, every extra unit is charged there — so the bill rises faster than the units do.`,
+         `क्योंकि रेट सीढ़ियों में बढ़ता है। पहली 50 यूनिट सबसे सस्ती, अगली 100 उससे महँगी, अगली 150 और महँगी, और 300 के ऊपर सब सबसे ऊँचे रेट पर। एक बार ऊपर की सीढ़ी पर पहुँचने के बाद हर अतिरिक्त यूनिट वहीं गिनी जाती है — इसलिए बिल यूनिट से तेज़ बढ़ता है।`,
+         `कारण दर टप्प्याटप्प्याने वाढतो. पहिली 50 युनिट सर्वात कमी दराने, पुढची 100 त्याहून जास्त, पुढची 150 आणखी जास्त, आणि 300 च्या पुढचे सर्व सर्वात वरच्या दराने. एकदा वरच्या टप्प्यात गेल्यावर प्रत्येक अतिरिक्त युनिट तिथेच मोजले जाते — म्हणून देयक युनिटपेक्षा वेगाने वाढते.`]}
+   : {q:['Why did my units go up a little but the bill go up a lot?','यूनिट थोड़ी बढ़ीं पर बिल बहुत बढ़ा, क्यों?','युनिट थोडी वाढली पण देयक खूप वाढले, असे का?'],
     a:[`Because the rate climbs. Your first <b>${Math.round(100*b.bp)}</b> units cost about <b>₹${marginalRate(10,b).toFixed(2)}</b> each, all charges in. Past <b>${Math.round(500*b.bp)}</b> units each one costs about <b>₹${marginalRate(600*b.bp,b).toFixed(2)}</b> — more than three times as much.`,
        `क्योंकि रेट बढ़ता जाता है। पहली <b>${Math.round(100*b.bp)}</b> यूनिट लगभग <b>₹${marginalRate(10,b).toFixed(2)}</b> की पड़ती हैं। <b>${Math.round(500*b.bp)}</b> यूनिट के बाद हर यूनिट लगभग <b>₹${marginalRate(600*b.bp,b).toFixed(2)}</b> की — तीन गुना से ज़्यादा।`,
        `कारण दर वाढत जातो. तुमची पहिली <b>${Math.round(100*b.bp)}</b> युनिट सर्व आकारांसह प्रत्येकी सुमारे <b>₹${marginalRate(10,b).toFixed(2)}</b> पडतात. <b>${Math.round(500*b.bp)}</b> युनिटच्या पुढे प्रत्येक युनिट सुमारे <b>₹${marginalRate(600*b.bp,b).toFixed(2)}</b> ची — तिपटीहून जास्त.`]},

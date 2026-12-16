@@ -313,6 +313,15 @@ table.chg tr.strong td{background:#F5F7FA; font-weight:600}
 .warn{background:var(--amber-wash); border:1px solid #FFD591; border-radius:var(--r); padding:11px 13px; font-size:12.5px; color:#AD4E00; line-height:1.5; margin-top:12px}
 
 .fail-card{background:var(--card); border:1px solid #FFCCC7; border-left:4px solid var(--red); border-radius:var(--r); padding:22px 24px}
+/* Asking for the generation figure is not an error, so it must not wear the
+   red failure styling — the customer has done nothing wrong. */
+.ask-card{background:var(--card); border:1px solid var(--rule); border-left:4px solid var(--indigo); border-radius:var(--r); padding:22px 24px}
+.ask-card h2{margin:0 0 8px; font-size:21px; font-weight:600; letter-spacing:-.01em}
+.ask-card p{margin:0 0 14px; font-size:14px; color:var(--ink-2); line-height:1.6}
+.glab{display:block; margin:16px 0 6px; font:600 13px/1 var(--sans); color:var(--ink)}
+.ginput{width:100%; box-sizing:border-box; padding:12px 14px; font:600 20px/1.2 var(--sans); color:var(--ink);
+  background:var(--card); border:1px solid var(--rule); border-radius:var(--r-sm)}
+.ginput:focus{outline:2px solid var(--indigo); outline-offset:1px}
 .fail-card h2{margin:0 0 8px; font-size:21px; font-weight:600; letter-spacing:-.01em}
 .fail-card p{margin:0 0 14px; font-size:14px; color:var(--ink-2); line-height:1.6}
 .fail-card .why{background:#F5F7FA; border-radius:var(--r); padding:11px 13px; font-size:12.5px; color:var(--ink-2); margin-bottom:14px}
@@ -352,7 +361,7 @@ footer.note h4{margin:14px 0 5px; font-size:12px; color:var(--ink)}
 <!-- ============ SCREEN 1 · UPLOAD ============ -->
 <section class="stage" id="screen-upload">
   <h1 id="u-h1">Why is my electricity bill this high?</h1>
-  <p class="lede" id="u-lede">Send us your latest MSEDCL bill and we'll break down exactly where every rupee came from — and what changed since last month.</p>
+  <p class="lede" id="u-lede">Send us your latest electricity bill and we'll break down exactly where every rupee came from — and what changed since last month.</p>
 
   <div class="drop" id="drop" tabindex="0" role="button" aria-describedby="u-formats">
     <div class="ic">📄</div>
@@ -372,6 +381,25 @@ footer.note h4{margin:14px 0 5px; font-size:12px; color:var(--ink)}
     <div class="prow" id="pr-exp"><span class="pico">↗️</span><span class="plbl" id="pr-exp-l">Export</span><span class="pval num" id="pr-exp-v">0</span><span class="pun">units</span></div>
     <div class="prow self" id="pr-self"><span class="pico">🏠</span><span class="plbl" id="pr-self-l">Self-consumption</span><span class="pval num" id="pr-self-v">0</span><span class="pun">units</span></div>
     <div class="prow" id="pr-imp"><span class="pico">↘️</span><span class="plbl" id="pr-imp-l">Import</span><span class="pval num" id="pr-imp-v">0</span><span class="pun">units</span></div>
+  </div>
+</section>
+
+<!-- ============ SCREEN 2c · GENERATION INPUT ============ -->
+<!-- MP bills print no generation figure anywhere, so it is asked for rather
+     than guessed. Both bounds offered here are read off the bill itself. -->
+<section class="stage" id="screen-gen" hidden>
+  <div class="ask-card">
+    <h2 id="g-h2">How much did your solar generate?</h2>
+    <p id="g-p"></p>
+    <div class="why" id="g-period"></div>
+    <label class="glab" for="g-input" id="g-lab">Units generated in this period</label>
+    <input type="number" id="g-input" class="ginput num" inputmode="decimal" min="0" step="0.01" autocomplete="off">
+    <div class="drop-err" id="g-err"></div>
+    <div class="acts">
+      <button class="primary" id="g-go">Continue</button>
+      <button id="g-skip">Continue without it</button>
+    </div>
+    <p class="privacy" id="g-hint"></p>
   </div>
 </section>
 
@@ -410,7 +438,7 @@ footer.note h4{margin:14px 0 5px; font-size:12px; color:var(--ink)}
 
     <div class="sec"><p class="sec-h" id="h-dx"></p><div id="dx"></div></div>
     <div class="sec" id="sec-chg"><p class="sec-h" id="h-chg"></p><div id="chg"></div></div>
-    <div class="sec"><p class="sec-h" id="h-lad"></p><div class="ladder" id="ladder"></div></div>
+    <div class="sec" id="sec-lad"><p class="sec-h" id="h-lad"></p><div class="ladder" id="ladder"></div></div>
     <div class="sec"><p class="sec-h" id="h-rec"></p><div class="recon" id="recon"></div></div>
     <div class="sec" id="sec-pay"><p class="sec-h" id="h-pay"></p><div class="pay" id="pay"></div></div>
     <div class="sec"><p class="sec-h" id="h-gloss"></p><div class="gl" id="gloss"></div></div>

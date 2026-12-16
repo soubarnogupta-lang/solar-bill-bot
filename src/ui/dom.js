@@ -17,10 +17,15 @@ const T=(o,k)=>{
   return o[state.LANG+suffix] ?? o['en'+suffix];
 };
 
+/* Every screen must be listed here, or show() leaves it hidden and the
+   app goes blank rather than erroring — which is exactly what happened
+   when screen-gen was added and not registered. */
+const SCREENS=['screen-upload','screen-proc','screen-gen','screen-fail','screen-result'];
 function show(screen){
-  ['screen-upload','screen-proc','screen-fail','screen-result'].forEach(s=>$(s).hidden = s!==screen);
+  if(SCREENS.indexOf(screen)<0) throw new Error('show(): unknown screen '+screen);
+  SCREENS.forEach(s=>$(s).hidden = s!==screen);
   $('seg-view').style.display = screen==='screen-result' ? 'flex' : 'none';
   window.scrollTo(0,0);
 }
 
-module.exports = { $, inr, inr2, T, show, LANGS, P };
+module.exports = { $, inr, inr2, T, show, SCREENS, LANGS, P };

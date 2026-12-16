@@ -21,6 +21,10 @@ const pvRs = v => v==null ? '—' : '₹'+v.toLocaleString('en-IN',{minimumFract
 const pvRs0 = v => v==null ? '—' : '₹'+Math.round(v).toLocaleString('en-IN');
 
 function provenance(a){
+  /* Who issued this bill. These notes tell the customer where to go to
+     settle something, so naming the wrong utility sends them to a
+     company that has never heard of their connection. */
+  const DN=(a&&a.bill&&a.bill.discomName)||'MSEDCL';
   const b=a.bill, t=b.terms||{}, R=a.recon;
   const bill=[], ours=[], verify=[];
   /* Each label carries all three languages. The renderer picks one and
@@ -61,8 +65,19 @@ function provenance(a){
   }
   O('Units you were billed for','जिन यूनिट का बिल बना','ज्या युनिटचे देयक लागले',pvNum(a.totalUnits),
     'import − export adjusted against it','इम्पोर्ट − उसमें समायोजित एक्सपोर्ट','इम्पोर्ट − त्यात समायोजित एक्सपोर्ट');
+  /* The provenance table exists to let anyone re-derive every figure, so
+     it must state the derivation this bill actually used. MP has no
+     wheeling charge, and its duty is a printed figure rather than a flat
+     percentage we applied. */
+  if(a.bill.engine==='mp'){
+    O('Fuel & power purchase surcharge','ईंधन एवं पावर परचेज़ अधिभार','इंधन व वीज खरेदी अधिभार',pvRs(R.fppas),
+      'as printed on the bill','बिल पर छपा हुआ','देयकावर छापलेले');
+    O('Electricity duty','विद्युत शुल्क','वीज शुल्क',pvRs(R.duty),
+      'as printed on the bill','बिल पर छपा हुआ','देयकावर छापलेले');
+  } else {
   O('Wheeling charge','वहन आकार','वहन आकार',pvRs(R.wheeling),a.totalUnits+' × ₹1.60',a.totalUnits+' × ₹1.60',a.totalUnits+' × ₹1.60');
   O('Electricity duty','वीज शुल्क','वीज शुल्क',pvRs(R.duty),'16% of the charges above','ऊपर के चार्ज का 16%','वरील आकारांवर १६%');
+  }
   if(t.lateFee!=null) O('Late payment charge','विलंब शुल्क','विलंब आकार',pvRs0(t.lateFee),
     'payable after due date − amount payable','देय तारीख़ के बाद − देय राशि','देय तारखेनंतरची रक्कम − देय रक्कम');
   if(t.rebate!=null) O('Early-payment saving','जल्दी भरने पर बचत','लवकर भरल्याने बचत',pvRs0(t.rebate),
@@ -79,14 +94,24 @@ function provenance(a){
 
   /* ---- what the bill cannot settle ---- */
   if(a.delta!==null && Math.abs(a.delta)>1)
-    V(`Our rebuild of this bill differs from the printed charge by ${pvRs(Math.abs(a.delta))} — the charge lines need checking against MSEDCL's own calculation.`,
-      `हमारी गणना और बिल पर छपे चार्ज में ${pvRs(Math.abs(a.delta))} का फ़र्क़ है — चार्ज की लाइनें MSEDCL से मिलानी होंगी।`,
-      `आमची पुनर्रचना आणि देयकावर छापलेला आकार यात ${pvRs(Math.abs(a.delta))} चा फरक आहे — आकाराच्या ओळी MSEDCL च्या स्वतःच्या गणनेशी तपासाव्या लागतील.`);
+    V(b.engine === 'mp' && b.closures && b.closures.fixed === true && b.closures.energy === false
+      ? `The energy charge printed here is ${pvRs(Math.abs(a.delta))} away from the slab rates, while every other figure on the bill — the fixed charge included — reproduces exactly. That pattern means ${DN} folded an adjustment for an earlier period into this month's energy line without itemising it, so it cannot be checked from this bill alone. Ask ${DN} for the account statement to see what it is for.`
+      : `Our rebuild of this bill differs from the printed charge by ${pvRs(Math.abs(a.delta))} — the charge lines need checking against ${DN}'s own calculation.`,
+      `हमारी गणना और बिल पर छपे चार्ज में ${pvRs(Math.abs(a.delta))} का फ़र्क़ है — चार्ज की लाइनें ${DN} से मिलानी होंगी।`,
+      `आमची पुनर्रचना आणि देयकावर छापलेला आकार यात ${pvRs(Math.abs(a.delta))} चा फरक आहे — आकाराच्या ओळी ${DN} च्या स्वतःच्या गणनेशी तपासाव्या लागतील.`);
   if(a.delta===null)
     V('The charge breakdown page was not readable on this copy, so only the units could be verified.',
       'इस प्रति में चार्ज का पेज नहीं पढ़ा जा सका, इसलिए सिर्फ़ यूनिट सत्यापित हो सकीं।',
       'या प्रतीवरील आकारांचे पान वाचता आले नाही, त्यामुळे फक्त युनिटची पडताळणी होऊ शकली.');
-  if(!b.slabs)
+  /* MP bills never print their slab rates, so !b.slabs is the normal
+     case there rather than a failure to read one — saying the rate row
+     "could not be read" would describe a problem that does not exist,
+     and naming MSEDCL's rates would be simply wrong. */
+  if(b.engine==='mp')
+    V('Madhya Pradesh bills do not print the slab rates, so the energy charge is rebuilt from the published MP residential slabs and checked against the figure printed on your bill.',
+      'मध्य प्रदेश के बिल पर स्लैब की दरें नहीं छपतीं, इसलिए ऊर्जा शुल्क प्रकाशित MP घरेलू स्लैब से दोबारा बनाया जाता है और आपके बिल पर छपी रकम से मिलाया जाता है।',
+      'मध्य प्रदेशच्या देयकावर टप्प्यांचे दर छापलेले नसतात, म्हणून वीज आकार प्रसिद्ध MP घरगुती टप्प्यांवरून पुन्हा तयार करून तो देयकावर छापलेल्या रकमेशी ताडून पाहिला जातो.');
+  else if(!b.slabs)
     V('The energy rate row could not be read on this bill, so standard MSEDCL residential rates were assumed.',
       'इस बिल पर एनर्जी रेट की लाइन नहीं पढ़ी जा सकी, इसलिए MSEDCL के सामान्य घरेलू रेट मान लिए गए।',
       'या देयकावरील वीज दराची ओळ वाचता आली नाही, त्यामुळे MSEDCL चे नेहमीचे घरगुती दर गृहीत धरले आहेत.');
@@ -99,21 +124,21 @@ function provenance(a){
       'इस बिल पर जनरेशन रीडिंग नहीं है, इसलिए घर की असली खपत इससे नहीं निकाली जा सकती।',
       'या देयकावर जनरेशनची रीडिंग नाही, त्यामुळे घराचा प्रत्यक्ष वापर यावरून काढता येत नाही.');
   if(a.zeroMonths.length)
-    V(`No meter reading was recorded for ${a.zeroMonths.join(', ')} — those units are carried into a later bill, which MSEDCL should confirm.`,
-      `${a.zeroMonths.join(', ')} की मीटर रीडिंग दर्ज नहीं हुई — वे यूनिट बाद के बिल में जुड़ती हैं, यह MSEDCL से पक्का कराना होगा।`,
-      `${a.zeroMonths.join(', ')} ची मीटर रीडिंग नोंदली गेली नाही — ती युनिट पुढच्या देयकात जोडली जातात, हे MSEDCL कडून निश्चित करून घ्यावे लागेल.`);
+    V(`No meter reading was recorded for ${a.zeroMonths.join(', ')} — those units are carried into a later bill, which ${DN} should confirm.`,
+      `${a.zeroMonths.join(', ')} की मीटर रीडिंग दर्ज नहीं हुई — वे यूनिट बाद के बिल में जुड़ती हैं, यह ${DN} से पक्का कराना होगा।`,
+      `${a.zeroMonths.join(', ')} ची मीटर रीडिंग नोंदली गेली नाही — ती युनिट पुढच्या देयकात जोडली जातात, हे ${DN} कडून निश्चित करून घ्यावे लागेल.`);
   if(b.continuity===false)
-    V('The previous reading on this bill is zero, which happens when a meter is replaced — the old and new readings need reconciling with MSEDCL.',
-      'इस बिल पर पिछली रीडिंग शून्य है, जो मीटर बदलने पर होता है — पुरानी और नई रीडिंग MSEDCL से मिलानी होंगी।',
-      'या देयकावरील मागील रीडिंग शून्य आहे, जे मीटर बदलले की होते — जुन्या आणि नव्या रीडिंगचा मेळ MSEDCL कडून घालावा लागेल.');
+    V(`The previous reading on this bill is zero, which happens when a meter is replaced — the old and new readings need reconciling with ${DN}.`,
+      `इस बिल पर पिछली रीडिंग शून्य है, जो मीटर बदलने पर होता है — पुरानी और नई रीडिंग ${DN} से मिलानी होंगी।`,
+      `या देयकावरील मागील रीडिंग शून्य आहे, जे मीटर बदलले की होते — जुन्या आणि नव्या रीडिंगचा मेळ ${DN} कडून घालावा लागेल.`);
   if(b.adjusted>0)
-    V(`${pvNum(b.adjusted)} units on this bill are for earlier periods, charged in one cycle — the period they belong to needs confirming with MSEDCL.`,
-      `इस बिल की ${pvNum(b.adjusted)} यूनिट पुराने महीनों की हैं और एक ही चक्र में लगी हैं — वे किस अवधि की हैं, MSEDCL से पक्का कराना होगा।`,
-      `या देयकावरील ${pvNum(b.adjusted)} युनिट मागील काळाची आहेत आणि एकाच चक्रात आकारली गेली आहेत — ती कोणत्या कालावधीची आहेत हे MSEDCL कडून निश्चित करावे लागेल.`);
+    V(`${pvNum(b.adjusted)} units on this bill are for earlier periods, charged in one cycle — the period they belong to needs confirming with ${DN}.`,
+      `इस बिल की ${pvNum(b.adjusted)} यूनिट पुराने महीनों की हैं और एक ही चक्र में लगी हैं — वे किस अवधि की हैं, ${DN} से पक्का कराना होगा।`,
+      `या देयकावरील ${pvNum(b.adjusted)} युनिट मागील काळाची आहेत आणि एकाच चक्रात आकारली गेली आहेत — ती कोणत्या कालावधीची आहेत हे ${DN} कडून निश्चित करावे लागेल.`);
   if(b.charges && Math.abs(b.charges.arrears)>=Math.max(50,R.total*0.08))
-    V(`We can show the size of the ${b.charges.arrears>0?'amount':'credit'} beyond this cycle's charge exactly, but not what it is made up of — MSEDCL's account statement will show that.`,
-      `इस चक्र के चार्ज से अलग ${b.charges.arrears>0?'रकम':'जमा'} कितनी है यह हम ठीक-ठीक बता सकते हैं, पर वह किस चीज़ की है यह नहीं — वह MSEDCL के खाते के विवरण में मिलेगा।`,
-      `या चक्राच्या आकाराबाहेरील ${b.charges.arrears>0?'रक्कम':'जमा'} किती आहे हे आम्ही नेमके सांगू शकतो, पण ती कशाची बनलेली आहे हे नाही — ते MSEDCL च्या खाते उताऱ्यात दिसेल.`);
+    V(`We can show the size of the ${b.charges.arrears>0?'amount':'credit'} beyond this cycle's charge exactly, but not what it is made up of — ${DN}'s account statement will show that.`,
+      `इस चक्र के चार्ज से अलग ${b.charges.arrears>0?'रकम':'जमा'} कितनी है यह हम ठीक-ठीक बता सकते हैं, पर वह किस चीज़ की है यह नहीं — वह ${DN} के खाते के विवरण में मिलेगा।`,
+      `या चक्राच्या आकाराबाहेरील ${b.charges.arrears>0?'रक्कम':'जमा'} किती आहे हे आम्ही नेमके सांगू शकतो, पण ती कशाची बनलेली आहे हे नाही — ते ${DN} च्या खाते उताऱ्यात दिसेल.`);
 
   return {bill, ours, verify};
 }

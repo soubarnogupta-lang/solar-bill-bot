@@ -1,4 +1,5 @@
 const { WHEEL, DUTY, marginalRate, reconstruct, facOf, fixedOf } = require('./tariff.js');
+const { MP_RATES_CONFIRMED, marginalRateMP, reconstructMP } = require('./tariff-mp.js');
 const { mLabel, niceDate, inr0 } = require('../util.js');
 
 /* ============================================================
@@ -6,6 +7,15 @@ const { mLabel, niceDate, inr0 } = require('../util.js');
    ============================================================ */
 function diagnose(a){
   const b=a.bill, out=[], R=a.recon, bp=b.bp, fac=facOf(b);
+  /* Several rules below describe charges that only exist in MSEDCL's
+     tariff (wheeling) or rest on MSEDCL's slab table. They are gated
+     rather than generalised: a rule that is merely inapplicable can be
+     skipped, but one that is subtly wrong for a state reads as
+     authoritative and is worse than saying nothing. */
+  const isMP = b.engine==='mp';
+  /* Bills that don't name their issuer are MSEDCL, so this renders
+     byte-identically for every existing bill. */
+  const DNAME = b.discomName || 'MSEDCL';
 
   if(a.confidence==='LOW') out.push({id:'RECON_FAIL',sev:'r',route:'bill-expert',
     en_t:"We couldn't read this bill confidently", hi_t:'हम यह बिल पूरे भरोसे से नहीं पढ़ पाए',
@@ -14,12 +24,16 @@ function diagnose(a){
     mr_t:'हे देयक आम्ही पूर्ण खात्रीने वाचू शकलो नाही',
     mr:`या देयकात काहीतरी जुळत नाही. तुम्हाला चुकीचे उत्तर देण्यापेक्षा कोणीतरी ते प्रत्यक्ष पाहावे असे आम्हाला वाटते — २४ तासांत फोन येईल.`});
 
-  if(b.adjusted>0) out.push({id:'RETRO_ADJUSTMENT',sev:'a',route:'liaison',
+  /* MP also reports an "adjusted" figure, but it is Residual Units
+     Adjusted — a net-metering settlement line, not units for periods
+     that were never billed. Same field name, different meaning, so this
+     rule must not speak for it. */
+  if(b.adjusted>0 && !isMP) out.push({id:'RETRO_ADJUSTMENT',sev:'a',route:'liaison',
     en_t:'Most of this bill is for earlier months, not this one', hi_t:'यह बिल ज़्यादातर पुराने महीनों का है, इस महीने का नहीं',
-    en:`MSEDCL has added <b>${b.adjusted.toLocaleString('en-IN')} units</b> to this bill for periods that were never billed earlier. This cycle on its own came to <b>${b.billedUnits} units</b>${b.billedUnits<0?' — meaning you actually sent more to the grid than you took':''}. Because all those units landed in one cycle, they were charged at the top slab instead of being spread across the months they belong to. We'll help you take that up with MSEDCL.`,
-    hi:`MSEDCL ने इस बिल में <b>${b.adjusted.toLocaleString('en-IN')} यूनिट</b> पुराने महीनों की जोड़ी हैं। इस महीने का अपना हिसाब सिर्फ़ <b>${b.billedUnits} यूनिट</b> था। सारी यूनिट एक ही बिल में आने से सबसे ऊँचे स्लैब पर चार्ज हुईं। हम MSEDCL के साथ यह उठाने में आपकी मदद करेंगे।`,
+    en:`${DNAME} has added <b>${b.adjusted.toLocaleString('en-IN')} units</b> to this bill for periods that were never billed earlier. This cycle on its own came to <b>${b.billedUnits} units</b>${b.billedUnits<0?' — meaning you actually sent more to the grid than you took':''}. Because all those units landed in one cycle, they were charged at the top slab instead of being spread across the months they belong to. We'll help you take that up with ${DNAME}.`,
+    hi:`${DNAME} ने इस बिल में <b>${b.adjusted.toLocaleString('en-IN')} यूनिट</b> पुराने महीनों की जोड़ी हैं। इस महीने का अपना हिसाब सिर्फ़ <b>${b.billedUnits} यूनिट</b> था। सारी यूनिट एक ही बिल में आने से सबसे ऊँचे स्लैब पर चार्ज हुईं। हम ${DNAME} के साथ यह उठाने में आपकी मदद करेंगे।`,
     mr_t:'हे देयक बहुतांशी मागील महिन्यांचे आहे, या महिन्याचे नाही',
-    mr:`MSEDCL ने या देयकात <b>${b.adjusted.toLocaleString('en-IN')} युनिट</b> अशा काळाची जोडली आहेत ज्यांचे देयक आधी कधीच आले नव्हते. या चक्राचा स्वतःचा हिशोब फक्त <b>${b.billedUnits} युनिट</b> होता${b.billedUnits<0?' — म्हणजे तुम्ही ग्रिडमधून घेतल्यापेक्षा जास्त पाठवले':''}. ती सर्व युनिट एकाच चक्रात आल्याने, ज्या महिन्यांची ती आहेत त्यांत विभागून न लावता सर्वात वरच्या टप्प्यावर आकारली गेली. हे MSEDCL कडे मांडण्यात आम्ही मदत करू.`});
+    mr:`${DNAME} ने या देयकात <b>${b.adjusted.toLocaleString('en-IN')} युनिट</b> अशा काळाची जोडली आहेत ज्यांचे देयक आधी कधीच आले नव्हते. या चक्राचा स्वतःचा हिशोब फक्त <b>${b.billedUnits} युनिट</b> होता${b.billedUnits<0?' — म्हणजे तुम्ही ग्रिडमधून घेतल्यापेक्षा जास्त पाठवले':''}. ती सर्व युनिट एकाच चक्रात आल्याने, ज्या महिन्यांची ती आहेत त्यांत विभागून न लावता सर्वात वरच्या टप्प्यावर आकारली गेली. हे ${DNAME} कडे मांडण्यात आम्ही मदत करू.`});
 
   /* Import moved normally but generation reads exactly 0 — for an
      installed, operational plant, a genuine zero across a whole cycle
@@ -30,6 +44,61 @@ function diagnose(a){
      until raised as a complaint. Checked before arrears/credit so a
      genuine reading problem isn't buried under a routine, often-tiny
      balance-carryover note. */
+  /* An export register that never moved on a connection that has a solar
+     plant. The customer was charged on their entire import with no export
+     credit at all, which on a working net-metered plant is almost never
+     what really happened — the export side simply wasn't read. Placed
+     this high deliberately: it is the largest single thing that can be
+     wrong with an MP solar bill, and it is actionable. */
+  if(isMP && b.exportStalled && b.imp>0) out.push({id:'MP_EXPORT_NOT_READ',sev:'a',route:'liaison',
+    en_t:'No export was credited this cycle', hi_t:'इस चक्र में कोई एक्सपोर्ट क्रेडिट नहीं हुआ',
+    en:`This connection has a <b>${b.capacity!=null?b.capacity:b.kw} kW</b> solar plant, but the export reading did not move at all — it stands at <b>${b.expCurr}</b>, the same as last cycle. So none of what your panels sent to the grid was set off against the <b>${b.imp.toLocaleString('en-IN')} units</b> you imported, and you were billed on the full amount.${b.readType&&/manual/i.test(b.readType)?' This bill was also taken as a <b>manual</b> reading rather than a smart-meter read.':''} On a working plant that is almost always a reading that was missed, not a plant that stopped exporting. We'd recommend raising it with ${DNAME} for a re-read — we can help you do that.`,
+    hi:`इस कनेक्शन पर <b>${b.capacity!=null?b.capacity:b.kw} kW</b> का सोलर प्लांट है, लेकिन एक्सपोर्ट रीडिंग बिलकुल नहीं बढ़ी — वह <b>${b.expCurr}</b> पर ही है, पिछली बार जितनी। इसलिए आपके पैनल ने ग्रिड को जो भेजा उसका कोई समायोजन आपकी <b>${b.imp.toLocaleString('en-IN')} यूनिट</b> इम्पोर्ट के सामने नहीं हुआ, और पूरा बिल बना।${b.readType&&/manual/i.test(b.readType)?' यह बिल स्मार्ट मीटर से नहीं, <b>मैनुअल</b> रीडिंग से बना है।' : ''} चालू प्लांट पर इसका मतलब लगभग हमेशा छूटी हुई रीडिंग होता है, यह नहीं कि प्लांट ने भेजना बंद कर दिया। ${DNAME} के पास दोबारा रीडिंग के लिए यह उठाएँ — हम मदद कर सकते हैं।`,
+    mr_t:'या चक्रात एक्सपोर्टचे कोणतेही समायोजन झाले नाही',
+    mr:`या जोडणीवर <b>${b.capacity!=null?b.capacity:b.kw} kW</b> चा सौर संच आहे, पण एक्सपोर्टचे रीडिंग अजिबात वाढले नाही — ते <b>${b.expCurr}</b> वरच आहे, मागच्या वेळेइतकेच. त्यामुळे तुमच्या पॅनेलने ग्रिडला पाठवलेले काहीही तुमच्या <b>${b.imp.toLocaleString('en-IN')} युनिट</b> आयातीसमोर वजा झाले नाही आणि पूर्ण रकमेचे देयक लागले. चालू संचावर याचा अर्थ जवळपास नेहमीच राहून गेलेले रीडिंग असतो. ${DNAME} कडे पुन्हा रीडिंगसाठी हे मांडावे — आम्ही मदत करू शकतो.`});
+
+  /* A net exporter: more went to the grid this cycle than came back, so
+     the energy charge is nil and the bill is the fixed charge and duty
+     alone. Four of thirteen December-sample bills look like this, and
+     without this rule they head-lined on MP_CHARGE_FLOOR -- telling
+     someone who finished the month ahead that their fixed charge is not
+     fixed. True, but not the thing to lead with.
+
+     Placed below MP_EXPORT_NOT_READ only: a stalled export register can
+     also leave a strange-looking balance and is the more urgent of the
+     two. Everything else yields to this. */
+  if(isMP && a.totalUnits<0 && b.exp>b.imp){
+    const surplus=Math.round(Math.abs(a.totalUnits)*100)/100;
+    const nf=n=>n.toLocaleString('en-IN');
+    const bank=b.carryForward!=null&&b.carryForward>0?b.carryForward:null;
+    const fx=(b.charges&&b.charges.fixed)||0;
+    /* The banked figure is stated only when it was actually read off the
+       bill. It parses as null when the plant block is missing, and a
+       confident "0 units banked" would be the worst possible error here. */
+    const bankEn=bank!=null?` Those surplus units are not lost: your banked balance now stands at <b>${nf(bank)} units</b>, which ${DNAME} carries forward to set off against months when you import more than you send.`:' Those surplus units are carried forward to set off against months when you import more than you send.';
+    const bankHi=bank!=null?` ये अतिरिक्त यूनिट बेकार नहीं जातीं: आपका बैंक बैलेंस अब <b>${nf(bank)} यूनिट</b> है, जिसे ${DNAME} आगे के उन महीनों के लिए ले जाती है जब आप भेजने से ज़्यादा लेते हैं।`:' ये अतिरिक्त यूनिट आगे के उन महीनों के लिए जुड़ती रहती हैं जब आप भेजने से ज़्यादा लेते हैं।';
+    const bankMr=bank!=null?` ही अतिरिक्त युनिट वाया जात नाहीत: तुमची बँक शिल्लक आता <b>${nf(bank)} युनिट</b> आहे, जी ${DNAME} पुढील महिन्यांसाठी नेते — ज्या महिन्यांत तुम्ही पाठवण्यापेक्षा जास्त घेता.`:' ही अतिरिक्त युनिट पुढील महिन्यांसाठी जमा राहतात.';
+    out.push({id:'MP_NET_EXPORT',sev:'g',route:'l1',
+      en_t:'You finished the cycle ahead — '+nf(surplus)+' units to spare',
+      hi_t:'इस चक्र में आप आगे रहे — '+nf(surplus)+' यूनिट बचीं',
+      mr_t:'या चक्रात तुम्ही पुढे राहिलात — '+nf(surplus)+' युनिट शिल्लक',
+      en:`Your panels sent <b>${nf(b.exp)} units</b> to the grid this cycle and you took <b>${nf(b.imp)}</b> back, finishing <b>${nf(surplus)} units</b> ahead. That is why there is no energy charge on this bill at all — what you are paying is the fixed charge of <b>₹${inr0(fx)}</b> and the duty that sits on it.${bankEn} Banked units offset future consumption; they are not paid out as cash.`,
+      hi:`आपके पैनल ने इस चक्र में ग्रिड को <b>${nf(b.exp)} यूनिट</b> भेजीं और आपने <b>${nf(b.imp)}</b> वापस लीं — यानी आप <b>${nf(surplus)} यूनिट</b> आगे रहे। इसीलिए इस बिल पर एनर्जी चार्ज है ही नहीं — आप <b>₹${inr0(fx)}</b> का फिक्स्ड चार्ज और उस पर लगने वाली ड्यूटी दे रहे हैं।${bankHi} बैंक यूनिट आगे की खपत में घटती हैं; इनका पैसा नहीं मिलता।`,
+      mr:`तुमच्या पॅनेलने या चक्रात ग्रिडला <b>${nf(b.exp)} युनिट</b> पाठवली आणि तुम्ही <b>${nf(b.imp)}</b> परत घेतली — म्हणजे तुम्ही <b>${nf(surplus)} युनिट</b> पुढे राहिलात. म्हणूनच या देयकावर वीज आकार अजिबात नाही — तुम्ही <b>₹${inr0(fx)}</b> चा स्थिर आकार आणि त्यावरील वीज शुल्क भरत आहात.${bankMr} बँक युनिट पुढील वापरात वजा होतात; त्यांचे पैसे मिळत नाहीत.`});
+  }
+
+  /* MP deducts "Residual Units Adjusted" from the metered net figure, and
+     prints the PRE-deduction number as "Consumption" on page 1 while
+     charging on the POST-deduction one. A customer comparing the two
+     sees a discrepancy on their own bill, so it is explained rather than
+     quietly reconciled. */
+  if(isMP && b.residual>0) out.push({id:'MP_RESIDUAL_ADJUSTMENT',sev:'b',route:'l1',
+    en_t:'Some units were adjusted out of this bill', hi_t:'कुछ यूनिट इस बिल से समायोजित हुईं',
+    en:`Your meters recorded <b>${b.imp.toLocaleString('en-IN')} units</b> imported and <b>${b.exp.toLocaleString('en-IN')} units</b> exported, a net of <b>${(Math.round((b.imp-b.exp)*100)/100).toLocaleString('en-IN')}</b>. A residual adjustment of <b>${b.residual.toLocaleString('en-IN')} units</b> was then applied, so the charge was built on <b>${b.totalUnits.toLocaleString('en-IN')} units</b>. The "Consumption" figure at the top of page 1 shows the figure before that adjustment, which is why the two don't match.`,
+    hi:`आपके मीटर ने <b>${b.imp.toLocaleString('en-IN')} यूनिट</b> इम्पोर्ट और <b>${b.exp.toLocaleString('en-IN')} यूनिट</b> एक्सपोर्ट दर्ज की, यानी नेट <b>${(Math.round((b.imp-b.exp)*100)/100).toLocaleString('en-IN')}</b>। उसके बाद <b>${b.residual.toLocaleString('en-IN')} यूनिट</b> का residual समायोजन लगा, इसलिए चार्ज <b>${b.totalUnits.toLocaleString('en-IN')} यूनिट</b> पर बना। पहले पन्ने पर ऊपर दिखी "Consumption" इस समायोजन से पहले की है — इसीलिए दोनों अलग दिखती हैं।`,
+    mr_t:'काही युनिट या देयकातून समायोजित झाली',
+    mr:`तुमच्या मीटरने <b>${b.imp.toLocaleString('en-IN')} युनिट</b> आयात आणि <b>${b.exp.toLocaleString('en-IN')} युनिट</b> निर्यात नोंदवली, म्हणजे निव्वळ <b>${(Math.round((b.imp-b.exp)*100)/100).toLocaleString('en-IN')}</b>. त्यानंतर <b>${b.residual.toLocaleString('en-IN')} युनिट</b> चे residual समायोजन लागले, त्यामुळे आकारणी <b>${b.totalUnits.toLocaleString('en-IN')} युनिट</b> वर झाली. पहिल्या पानावरील "Consumption" हा आकडा या समायोजनापूर्वीचा आहे, म्हणून दोन्ही जुळत नाहीत.`});
+
   if(a.gen.available && !a.genPlausible && b.gen===0 && b.imp>0){
     const recentMisses=b.hist.filter(h=>h.g===0 && (h.i>0||h.e>0)).slice(0,3).map(h=>h.m);
     out.push({id:'GEN_NOT_RECORDED',sev:'a',route:'liaison',
@@ -212,20 +281,50 @@ function diagnose(a){
     mr_t:'बँकेत जमा असलेली युनिट संपली',
     mr:`या चक्रात <b>${b.bankOpening}</b> बँक युनिट पुढे आली होती आणि ती पूर्णपणे समायोजित झाली, त्यामुळे <b>${b.imp-b.exp}</b> ऐवजी <b>${b.billedUnits}</b> युनिटचे देयक लागले. पुढचा महिना या आधाराशिवाय सुरू होईल.`});
 
-  if(a.prev && a.totalUnits>0){
+  /* Suppressed for MP on two independent grounds, either of which alone
+     would rule it out: the slab rates are not yet confirmed on every
+     bill (two of thirteen do not reproduce), and MP's consumption
+     history prints the IMPORT register difference rather than net units,
+     so `a.prev` is not comparable with this cycle's net figure at all. */
+  if(a.prev && a.totalUnits>0 && !(isMP && !MP_RATES_CONFIRMED)){
     const pu=a.prev.i-a.prev.e;
     if(pu>0 && a.totalUnits>pu){
-      const du=Math.round((a.totalUnits/pu-1)*100), pr=reconstruct({...b,totalUnits:pu}).total, cr=R.total;
+      const du=Math.round((a.totalUnits/pu-1)*100), pr=(isMP?reconstructMP:reconstruct)({...b,totalUnits:pu}).total, cr=R.total;
+      /* Each state's own first and top slab, and its own rate function —
+         quoting MSEDCL's 100/500 boundaries on an MP bill would name
+         slab edges that bill does not have. */
+      const mr_=isMP?marginalRateMP:marginalRate;
+      const loU=isMP?50:Math.round(100*bp), hiU=isMP?300:Math.round(500*bp);
+      const loR=mr_(10,b), hiR=mr_(isMP?400:600*bp,b);
       const dr=Math.round((cr/pr-1)*100);
-      if(dr-du>=8) out.push({id:'SLAB_ESCALATION',sev:'b',route:'l1',
+      if(dr-du>=8 && loR!=null && hiR!=null) out.push({id:'SLAB_ESCALATION',sev:'b',route:'l1',
         en_t:'Units rose '+du+'%, but the bill rose '+dr+'%', hi_t:'यूनिट '+du+'% बढ़ीं, लेकिन बिल '+dr+'% बढ़ा',
-        en:`Electricity is not priced at a flat rate. Your first <b>${Math.round(100*bp)}</b> units cost about <b>₹${marginalRate(10,b).toFixed(2)}</b> each, all charges in. Above <b>${Math.round(500*bp)}</b> units each one costs about <b>₹${marginalRate(600*bp,b).toFixed(2)}</b>. That is why a ${du}% rise in units produced a ${dr}% rise in the bill.`,
-        hi:`बिजली का रेट एक जैसा नहीं होता। पहली <b>${Math.round(100*bp)}</b> यूनिट लगभग <b>₹${marginalRate(10,b).toFixed(2)}</b> प्रति यूनिट पड़ती हैं। <b>${Math.round(500*bp)}</b> यूनिट के ऊपर हर यूनिट लगभग <b>₹${marginalRate(600*bp,b).toFixed(2)}</b> की। इसीलिए ${du}% ज़्यादा यूनिट पर बिल ${dr}% बढ़ा।`,
+        en:`Electricity is not priced at a flat rate. Your first <b>${loU}</b> units cost about <b>₹${loR.toFixed(2)}</b> each, all charges in. Above <b>${hiU}</b> units each one costs about <b>₹${hiR.toFixed(2)}</b>. That is why a ${du}% rise in units produced a ${dr}% rise in the bill.`,
+        hi:`बिजली का रेट एक जैसा नहीं होता। पहली <b>${loU}</b> यूनिट लगभग <b>₹${loR.toFixed(2)}</b> प्रति यूनिट पड़ती हैं। <b>${hiU}</b> यूनिट के ऊपर हर यूनिट लगभग <b>₹${hiR.toFixed(2)}</b> की। इसीलिए ${du}% ज़्यादा यूनिट पर बिल ${dr}% बढ़ा।`,
         mr_t:'युनिट '+du+'% वाढली, पण देयक '+dr+'% वाढले',
-        mr:`विजेचा दर सगळीकडे सारखा नसतो. तुमची पहिली <b>${Math.round(100*bp)}</b> युनिट सर्व आकारांसह प्रत्येकी सुमारे <b>₹${marginalRate(10,b).toFixed(2)}</b> पडतात. <b>${Math.round(500*bp)}</b> युनिटच्या पुढे प्रत्येक युनिट सुमारे <b>₹${marginalRate(600*bp,b).toFixed(2)}</b> ची पडते. म्हणूनच युनिटमधील ${du}% वाढीने देयक ${dr}% वाढले.`});
+        mr:`विजेचा दर सगळीकडे सारखा नसतो. तुमची पहिली <b>${loU}</b> युनिट सर्व आकारांसह प्रत्येकी सुमारे <b>₹${loR.toFixed(2)}</b> पडतात. <b>${hiU}</b> युनिटच्या पुढे प्रत्येक युनिट सुमारे <b>₹${hiR.toFixed(2)}</b> ची पडते. म्हणूनच युनिटमधील ${du}% वाढीने देयक ${dr}% वाढले.`});
     }
   }
 
+  /* MP has no wheeling charge, and its duty is not a flat percentage,
+     so neither the figure nor the wording of the MSEDCL floor applies.
+
+     This rule used to tell MP customers their fixed charge was "based
+     on your sanctioned load" and "owed in full even in a month where
+     you import nothing". Both are false: above 150 units MP derives the
+     charge from import at Rs 30 per 15 units, so it is neither fixed
+     nor tied to sanctioned load. Saying otherwise told a solar customer
+     their fixed charge was beyond reach when in fact it is one of the
+     things importing less actually reduces. */
+  if(isMP){
+    const mfx=(b.charges&&b.charges.fixed)||0, mduty=(b.charges&&b.charges.duty)||0, mfp=(b.charges&&b.charges.fppas)||0;
+    out.push({id:'MP_CHARGE_FLOOR',sev:'g',route:'l1',
+      en_t:'Your "fixed" charge is not fixed', hi_t:'आपका "फिक्स्ड" चार्ज फिक्स नहीं है',
+      en:`The line called "fixed charges" on your ${DNAME} bill — <b>₹${inr0(mfx)}</b> here — is not actually fixed. Above 150 units ${DNAME} works it out from how much you import, at <b>₹30</b> for every <b>15</b> units, so it rises and falls with your usage like everything else. Electricity duty (<b>₹${inr0(mduty)}</b> here) and the fuel &amp; power purchase surcharge (<b>₹${inr0(mfp)}</b>) are charged on top of your energy units. So importing less cuts three lines on this bill, not one.`,
+      hi:`आपके ${DNAME} बिल पर जो "फिक्स्ड चार्ज" लिखा है — यहाँ <b>₹${inr0(mfx)}</b> — वह असल में फिक्स नहीं है। 150 यूनिट से ऊपर ${DNAME} इसे आपके इम्पोर्ट से तय करती है, हर <b>15</b> यूनिट पर <b>₹30</b>, इसलिए यह भी आपकी खपत के साथ घटता-बढ़ता है। बिजली ड्यूटी (यहाँ <b>₹${inr0(mduty)}</b>) और फ्यूल एवं पावर परचेज़ सरचार्ज (<b>₹${inr0(mfp)}</b>) आपकी यूनिट पर अलग से लगते हैं। यानी इम्पोर्ट घटाने से इस बिल की एक नहीं, तीन लाइनें घटती हैं।`,
+      mr_t:'"स्थिर" आकार प्रत्यक्षात स्थिर नाही',
+      mr:`तुमच्या ${DNAME} देयकावरील "स्थिर आकार" — येथे <b>₹${inr0(mfx)}</b> — प्रत्यक्षात स्थिर नाही. 150 युनिटच्या पुढे ${DNAME} तो तुमच्या आयातीवरून ठरवते, दर <b>15</b> युनिटमागे <b>₹30</b>, त्यामुळे तोही तुमच्या वापरानुसार कमी-जास्त होतो. वीज शुल्क (येथे <b>₹${inr0(mduty)}</b>) आणि इंधन व वीज खरेदी अधिभार (<b>₹${inr0(mfp)}</b>) युनिटवर वेगळे लागतात. म्हणजे आयात कमी केल्याने या देयकाची एक नव्हे, तीन ओळी कमी होतात.`});
+  } else {
   const fx=fixedOf(b), floor=Math.round(fx*(1+DUTY));
   out.push({id:'CHARGE_FLOOR',sev:'g',route:'l1',
     en_t:'What you pay even at zero units', hi_t:'शून्य यूनिट पर भी कितना देना होता है',
@@ -233,6 +332,7 @@ function diagnose(a){
     hi:`हर MSEDCL कनेक्शन पर <b>₹${fx}</b> फिक्स्ड चार्ज और 16% ड्यूटी लगती है — यानी शून्य यूनिट पर भी लगभग <b>₹${floor}</b> महीना। इसके अलावा ग्रिड से ली गई हर नेट यूनिट पर <b>₹${WHEEL.toFixed(2)}</b> व्हीलिंग चार्ज: इस बिल में <b>₹${R.wheeling.toFixed(2)}</b>। सोलर बिल घटाता है, इन्हें हटाता नहीं।`,
     mr_t:'शून्य युनिटवरही किती भरावे लागते',
     mr:`प्रत्येक MSEDCL जोडणीवर <b>₹${fx}</b> स्थिर आकार आणि त्यावर १६% वीज शुल्क लागते — म्हणजे ग्रिडमधून काहीही न घेताही महिन्याला सुमारे <b>₹${floor}</b>. त्याशिवाय ग्रिडमधून घेतलेल्या प्रत्येक निव्वळ युनिटवर <b>₹${WHEEL.toFixed(2)}</b> वहन आकार: या देयकात <b>₹${R.wheeling.toFixed(2)}</b>. सौर ऊर्जा देयक कमी करते, हे आकार काढून टाकत नाही.`});
+  }
 
   /* An immaterial arrears/credit is still worth showing, but it goes
      after CHARGE_FLOOR — which always fires — so it can never end up as

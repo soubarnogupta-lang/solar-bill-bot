@@ -61,6 +61,52 @@ for (const file of fixtureFiles) {
       throw e;
     }
 
+    /* MP bills have a different shape: no bill-period scaling, no FAC
+       vintage, no generation on the bill, and -- unlike MSEDCL -- the
+       reconstruction does NOT always land on zero. 13 of 33 real MP
+       bills carry an adjustment inside the printed energy line that the
+       bill never itemises, so delta is pinned per bill as ground truth
+       rather than asserted to be zero. That still catches a regression:
+       if a parser change moves one of those numbers, the fixture fails. */
+    if (exp.engine === 'mp') {
+      const a = analyse(bill);
+      const mpChecks = [
+        ['discomName', bill.discomName, exp.discomName],
+        ['month', bill.month, exp.month],
+        ['days', bill.days, exp.days],
+        ['imp', bill.imp, exp.imp],
+        ['exp', bill.exp, exp.exp],
+        ['totalUnits', bill.totalUnits, exp.totalUnits],
+        ['payable', bill.payable, exp.payable],
+        ['residual', bill.residual, exp.residual],
+        ['capacity', bill.capacity, exp.capacity],
+        ['carryForward', bill.carryForward, exp.carryForward],
+        ['delta', a.delta, exp.delta],
+        /* which of the two width schedules reproduced this bill: 1 for
+           fixed slab widths, days/30 where MP prorated them. Pinned so a
+           bill silently switching schedules is caught. */
+        ['slabScale', require('../src/engine/tariff-mp.js').slabScaleMP(bill), exp.slabScale],
+      ];
+      const miss = mpChecks.filter(([, got, want]) => got !== want);
+      /* every structural identity the bill prints about itself must hold
+         on every bill, closure or not -- those are the DISCOM's own
+         arithmetic and a mismatch means we misread the page */
+      const cl = bill.closures || {};
+      for (const k of ['A', 'B', 'E', 'netBill', 'units', 'fixed']) {
+        if (exp.closures && k in exp.closures && cl[k] !== exp.closures[k]) {
+          miss.push(['closures.' + k, cl[k], exp.closures[k]]);
+        }
+      }
+      results.push(miss.length
+        ? { file, status: 'FAIL', note: miss.map(([k, g, w]) => `${k}: got ${JSON.stringify(g)} want ${JSON.stringify(w)}`).join('; ') }
+        : { file, status: 'PASS', note: `delta ₹${a.delta} · ${bill.totalUnits} units · ${bill.payable}` });
+      for (const [k, got, want] of miss.slice(0, 1)) {
+        assert.equal(got, want, `${file}: field "${k}" — got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+      }
+      assert.equal(miss.length, 0, `${file}: ${miss.length} field(s) differ from ground truth`);
+      return;
+    }
+
     const checks = [
       ['city', bill.city, exp.city],
       ['kw', bill.kw, exp.kw],

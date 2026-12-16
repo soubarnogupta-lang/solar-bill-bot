@@ -4,6 +4,7 @@ const { L } = require('../copy/index.js');
 const FAIL_COPY = require('../copy/fail.js');
 const { extractItems } = require('../parsers/extract.js');
 const { parseFromItems } = require('../parsers/index.js');
+const { genProvider, capacityOf } = require('../engine/analyse.js');
 const { render } = require('./render.js');
 
 function setLang(l){state.LANG=l;LANGS.forEach(x=>$('lang-'+x).ariaPressed=l===x);paintStatic();if(state.CUR)render()}
@@ -27,8 +28,10 @@ function validate(files){
   if(!files.length) return 'No file selected.';
   if(files.length>4) return 'Please send up to 4 pages at a time.';
   for(const f of files){
-    if(!OK_EXT.test(f.name)) return `“${f.name}” isn’t a PDF. Upload the bill MSEDCL emails you, or the copy you download from mahadiscom.in.`;
-    if(f.size>MAX) return `“${f.name}” is larger than 10 MB. Download the bill again from mahadiscom.in — that copy is well under the limit.`;
+    /* The uploader runs before we know which state the bill is from, so
+       it cannot name one company's portal. */
+    if(!OK_EXT.test(f.name)) return `“${f.name}” isn’t a PDF. Upload the bill your electricity company emails you, or the copy you download from its website.`;
+    if(f.size>MAX) return `“${f.name}” is larger than 10 MB. Download the bill again from your electricity company's website — that copy is well under the limit.`;
   }
   return null;
 }
@@ -72,19 +75,66 @@ function resetProc(){
   });
 }
 async function revealBill(bill){
-  const l=L[state.LANG], hasGen=bill.gen!=null && bill.gen>0;
+  const l=L[state.LANG];
+  /* A supplied figure counts the same as a printed one here — it has
+     already been bounds-checked against the bill by this point. */
+  const g=bill.gen!=null?bill.gen:(bill.genManual!=null?Number(bill.genManual):null);
+  const hasGen=g!=null && g>0;
   if(!hasGen){ $('pr-gen').style.display='none'; $('pr-self').style.display='none'; }
   $('proc-statust').textContent=l.p1;
   if(hasGen){
-    await revealRow('pr-gen',bill.gen); await wait(140);
+    await revealRow('pr-gen',g); await wait(140);
     await revealRow('pr-exp',bill.exp); await wait(140);
-    await revealRow('pr-self',Math.max(0,bill.gen-bill.exp)); await wait(140);
+    await revealRow('pr-self',Math.max(0,g-bill.exp)); await wait(140);
   } else {
     await revealRow('pr-exp',bill.exp); await wait(140);
   }
   $('proc-statust').textContent=l.p2;
   await revealRow('pr-imp',bill.imp);
   await wait(320);
+}
+
+/* ---- generation prompt ----
+   MP bills print no generation figure anywhere, so it is asked for. The
+   validation here deliberately calls the SAME genProvider the engine uses
+   rather than re-implementing the bounds: a UI that accepted a figure the
+   engine then rejected (or worse, the reverse) is how a customer ends up
+   looking at an explanation built on a number nobody checked. */
+function askGeneration(bill){
+  return new Promise(resolve=>{
+    const l=L[state.LANG];
+    const from=(bill.terms&&bill.terms.periodFrom)||'—';
+    const to=(bill.terms&&bill.terms.readDate)?bill.terms.readDate.replace(/\//g,'-'):'—';
+    $('g-h2').textContent=l.genH2;
+    $('g-p').textContent=l.genP(bill.discomName||'Your DISCOM');
+    $('g-period').innerHTML=l.genPeriod(from,to,bill.days);
+    $('g-lab').textContent=l.genLab;
+    $('g-go').textContent=l.genGo;
+    $('g-skip').textContent=l.genSkip;
+    $('g-hint').innerHTML=l.genHint((bill.exp||0).toLocaleString('en-IN'));
+    $('g-hint').title=l.genSkipNote;
+    const err=$('g-err'), input=$('g-input');
+    input.value=''; err.classList.remove('on');
+
+    const fail=msg=>{ err.innerHTML=msg; err.classList.add('on'); input.focus(); };
+    const done=v=>{ err.classList.remove('on'); input.onkeydown=null; resolve(v); };
+    const submit=()=>{
+      const raw=input.value.trim();
+      if(raw==='' || isNaN(Number(raw))) return fail(l.genErrNum);
+      const g=Number(raw);
+      const probe=genProvider({...bill, genManual:g});
+      if(probe.available) return done(g);
+      if(probe.rejected==='below-export') return fail(l.genErrLow(probe.floor.toLocaleString('en-IN')));
+      if(probe.rejected==='above-capacity')
+        return fail(l.genErrHigh(probe.ceil.toLocaleString('en-IN'), capacityOf(bill), bill.days));
+      return fail(l.genErrNum);
+    };
+    $('g-go').onclick=submit;
+    $('g-skip').onclick=()=>done(null);
+    input.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); submit(); } };
+    show('screen-gen');
+    input.focus();
+  });
 }
 
 async function handleFiles(list){
@@ -100,6 +150,13 @@ async function handleFiles(list){
     if(!pdf) throw {code:'NOT_A_PDF'};
     const items=await extractItems(pdf);
     const bill=parseFromItems(items);
+    /* Only bills that genuinely print no generation are asked about; an
+       MSEDCL bill carries its own figure and must never prompt. */
+    if(bill.gen==null && bill.engine==='mp'){
+      const g=await askGeneration(bill);
+      if(g!=null) bill.genManual=g;
+      show('screen-proc'); resetProc();
+    }
     await revealBill(bill);
     state.CUR=bill; render(); show('screen-result');
   }catch(e){

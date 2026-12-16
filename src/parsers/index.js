@@ -1,29 +1,60 @@
 const { parseMSEDCL } = require('./msedcl.js');
+const { parseMP, detectDiscom } = require('./mp.js');
 
 /* ============================================================
-   DISCOM REGISTRY — detect DISCOM, hand off to its parser.
-   Only MSEDCL exists today; parseMSEDCL still does its own
-   "is this even an MSEDCL bill" check and throws NOT_MSEDCL,
-   so behaviour with a single entry is unchanged. Adding a new
-   DISCOM means adding another {name, parse} entry here.
+   DISCOM REGISTRY — identify the issuer, hand off to its parser.
+
+   Each entry carries a cheap `claims` test alongside its parser.
+   That matters more than it looks: a bill that is unmistakably
+   MSEDCL but fails deep in parsing (NO_CLOSURE, say) produces a
+   genuinely useful diagnosis, and a bare try-each loop would
+   throw that away and report the LAST parser's "this isn't my
+   bill" error instead. So when exactly one parser claims a bill,
+   its error is the one that propagates.
+
+   Adding a DISCOM means adding one {name, claims, parse} entry.
    ============================================================ */
 const PARSERS = [
-  { name:'MSEDCL', parse:parseMSEDCL },
+  {
+    name: 'MSEDCL',
+    claims: text => /MSEDCL|mahadiscom|MAHAVITARAN/i.test(text),
+    parse: parseMSEDCL
+  },
+  {
+    name: 'MP',
+    claims: text => detectDiscom(text) != null,
+    parse: parseMP
+  }
 ];
 
-function detectAndParse(items){
-  let lastErr=null;
-  for(const p of PARSERS){
-    try{ return p.parse(items); }
-    catch(e){ lastErr=e; }
+function detectAndParse(items) {
+  const text = items.map(i => i.s).join(' ');
+  const claimed = PARSERS.filter(p => p.claims(text));
+
+  /* Exactly one issuer recognised: run only that parser and let its error
+     through unchanged, so a real parse failure keeps its own diagnosis. */
+  if (claimed.length === 1) return claimed[0].parse(items);
+
+  /* Ambiguous or unrecognised: try everything, and report the most
+     informative failure rather than whichever happened to come last.
+     A parser that got far enough to reject the bill on its merits
+     ("not residential", "no closure") tells us more than one that never
+     recognised it at all. */
+  const order = claimed.length ? claimed : PARSERS;
+  const errs = [];
+  for (const p of order) {
+    try { return p.parse(items); }
+    catch (e) { errs.push(e); }
   }
-  throw lastErr || {code:'NOT_MSEDCL',diag:{}};
+  const GENERIC = ['NOT_MSEDCL', 'NOT_MP'];
+  const specific = errs.find(e => e && e.code && GENERIC.indexOf(e.code) < 0);
+  throw specific || errs[errs.length - 1] || { code: 'NOT_MSEDCL', diag: {} };
 }
 
 /* Full "read a bill" pipeline from extracted PDF items: reject a
    near-empty text layer (scanned PDFs) before handing off to a parser. */
-function parseFromItems(items){
-  if(items.length<40) throw {code:'NO_TEXT',diag:{textItems:items.length}};
+function parseFromItems(items) {
+  if (items.length < 40) throw { code: 'NO_TEXT', diag: { textItems: items.length } };
   return detectAndParse(items);
 }
 
