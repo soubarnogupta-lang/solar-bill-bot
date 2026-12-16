@@ -23,6 +23,14 @@
  *  6. Copy the Web app URL. It ends in /exec.
  *  7. Send that URL over and it goes into REMARKS_ENDPOINT, then a redeploy.
  *
+ * REDEPLOYING AN EXISTING SHEET (what to do when this file changes)
+ *  Deploy -> Manage deployments -> pencil icon -> Version: New version
+ *  -> Deploy. This keeps the SAME /exec URL, so REMARKS_ENDPOINT needs
+ *  no change and the site needs no rebuild. Do NOT use "New deployment"
+ *  for an update: that mints a fresh URL and the tool keeps posting to
+ *  the old one, which silently still works, so nothing looks broken
+ *  while every new remark lands in the previous deployment.
+ *
  * The sheet header row is created automatically on the first remark.
  *
  * NOTE ON WHAT ARRIVES HERE: the bill's figures only. No customer name,
@@ -44,7 +52,8 @@ var HEADERS = [
   'Import', 'Export', 'Generation', 'Billed units', 'Payable',
   'Delta', 'Confidence', 'Headline reason', 'All reasons',
   'Full figures (JSON)',
-  'Verdict'
+  'Verdict',
+  'Engine', 'DISCOM'
 ];
 
 function doPost(e) {
@@ -68,7 +77,9 @@ function doPost(e) {
       b.headline || '',
       (b.diagnoses || []).join(', '),
       JSON.stringify(b),
-      data.verdict || 'remark'
+      data.verdict || 'remark',
+      b.engine || '',
+      b.discom || ''
     ]);
 
     return reply_({ ok: true });

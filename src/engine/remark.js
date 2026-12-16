@@ -23,6 +23,22 @@ function remarkContext(a){
     lateFee:t.lateFee??null, promptAmount:t.promptAmount??null, rebate:t.rebate??null,
     charges:b.charges, slabs:b.slabs, facTable:b.facTable, facVintage:b.facVintage,
     continuity:b.continuity, hist:b.hist,
+    /* Which engine and DISCOM produced this row. Without `engine` a
+       remark cannot be told apart from an MSEDCL one, which makes the
+       log almost unusable for triage now that there are two engines.
+       `city` is kept as it was -- existing rows are aligned to it -- but
+       on an MP bill it holds an O&M sub-division ("O&M KOLAR"), not a
+       circle, so the DISCOM name is what actually identifies the row. */
+    engine:b.engine||'msedcl', discom:b.discomName||null,
+    /* MP-only figures, each one a plausible explanation for a wrong MP
+       result: the banked balance and plant capacity that went unread on
+       every MP bill until recently, the residual units the DISCOM
+       adjusted, and which of the two slab-width schedules reproduced
+       the bill. Null on MSEDCL, which has none of them. */
+    capacity:b.capacity??null, carryForward:b.carryForward??null,
+    residual:b.residual??null,
+    slabScale:a.recon?a.recon.slabScale??null:null,
+    closures:b.closures||null,
     delta:a.delta, confidence:a.confidence,
     headline:a.dx[0]?a.dx[0].id:null,
     diagnoses:a.dx.map(d=>d.id),
