@@ -865,3 +865,36 @@ test('picks the slab-width schedule the bill itself was billed on', () => {
   assert.equal(slabScaleMP(neither), 1);
   assert.equal(slabScaleMP({ totalUnits: 100, days: 31, charges: {} }), 1);
 });
+
+/* The generation window shown to the customer must END THE DAY BEFORE
+   the closing reading. A reading is an instant: 01/10 to 01/11 covers
+   1-31 October, and showing "01-10 to 01-11 -- 31 days" invites 32 days
+   of generation against a 31-day bill. MP prints no generation figure,
+   so this label is the only thing telling the customer which days to
+   add up, and the error is systematic -- always an overstatement. */
+test('ends the generation window the day before the closing reading', () => {
+  const read = o => parseMP(mpBill(o)).terms;
+
+  /* the ordinary case: 27 of 33 real bills read on the 1st */
+  const t = read({ readDate: '01/11/2026' });
+  assert.equal(t.readDate, '01/11/2026', 'the reading date itself is untouched');
+  assert.equal(t.periodTo, '31-10-2026', 'window ends 31 Oct, not 1 Nov');
+
+  /* month lengths and year ends need real date arithmetic, not a
+     decremented day number */
+  assert.equal(read({ readDate: '01/12/2026' }).periodTo, '30-11-2026', '30-day month');
+  assert.equal(read({ readDate: '01/03/2026' }).periodTo, '28-02-2026', 'February');
+  assert.equal(read({ readDate: '01/01/2027' }).periodTo, '31-12-2026', 'year rollover');
+
+  /* and a mid-month reader, which 6 of 33 real bills are */
+  assert.equal(read({ readDate: '13/11/2026' }).periodTo, '12-11-2026', 'mid-month');
+
+  /* the window and the day count must agree: periodFrom..periodTo
+     inclusive should be exactly `days` long */
+  const b = parseMP(mpBill({ readDate: '01/11/2026' }));
+  const dmy = s => { const p = s.split('-'); return new Date(+p[2], +p[1] - 1, +p[0]); };
+  if (b.terms.periodFrom && b.terms.periodTo) {
+    const span = Math.round((dmy(b.terms.periodTo) - dmy(b.terms.periodFrom)) / 864e5) + 1;
+    assert.equal(span, b.days, 'the dates shown must span exactly `days`');
+  }
+});

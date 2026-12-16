@@ -104,7 +104,11 @@ function askGeneration(bill){
   return new Promise(resolve=>{
     const l=L[state.LANG];
     const from=(bill.terms&&bill.terms.periodFrom)||'—';
-    const to=(bill.terms&&bill.terms.readDate)?bill.terms.readDate.replace(/\//g,'-'):'—';
+    /* periodTo, not readDate: the window ends the day before the closing
+       reading. Deliberately no fall-back to readDate -- showing an
+       em-dash when we could not derive it is honest, whereas falling
+       back reintroduces the off-by-one silently. */
+    const to=(bill.terms&&bill.terms.periodTo)||'—';
     $('g-h2').textContent=l.genH2;
     $('g-p').textContent=l.genP(bill.discomName||'Your DISCOM');
     $('g-period').innerHTML=l.genPeriod(from,to,bill.days);

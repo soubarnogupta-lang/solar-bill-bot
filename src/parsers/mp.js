@@ -499,6 +499,24 @@ function parseMP(items) {
     if (pd) days = Math.round((readDate - pd) / 86400000);
   }
   if (!(days > 0 && days < 800)) days = 30;
+
+  /* The last day the meter actually measured, which is the day BEFORE
+     the closing reading, not the reading date itself.
+
+     A reading is an instant, not a day: a bill read on 01/10 and again
+     on 01/11 covers the 31 days 1-31 October, and 1 November belongs to
+     the next cycle. It falls that way round on a solar bill too -- a
+     reading taken on the morning of the 1st is taken before most of
+     that day's generation has happened.
+
+     This matters because MP prints no generation figure, so we ask the
+     customer for it, and showing them the closing reading date as the
+     window end invites 32 days of generation against a 31-day bill --
+     a systematic overstatement, always in the same direction, which
+     then inflates the self-consumption figure built on it. */
+  const periodTo = readDate
+    ? toDMY(new Date(readDate.getFullYear(), readDate.getMonth(), readDate.getDate() - 1))
+    : null;
   const continuity = unread.length === 0;
   diag.days = days; diag.unreadMonths = unread.map(h => h.m);
 
@@ -543,7 +561,7 @@ function parseMP(items) {
     exportOffset: exp, bankOpening: carryForward,
     billedUnits: totalUnits, adjusted: residual, totalUnits,
     payable: Math.round(totalPayable != null ? totalPayable : (netBill != null ? netBill : current)),
-    terms: { billDate: billDateStr ? toDMY(parseSlash(billDateStr)) : null, dueDate: dueStr ? toDMY(parseSlash(dueStr)) : null, readDate: readDateStr, periodFrom: periodStart && periodStart.date ? periodStart.date : null },
+    terms: { billDate: billDateStr ? toDMY(parseSlash(billDateStr)) : null, dueDate: dueStr ? toDMY(parseSlash(dueStr)) : null, readDate: readDateStr, periodFrom: periodStart && periodStart.date ? periodStart.date : null, periodTo },
     payments, tod, hist,
     continuity, unreadMonths: unread.map(h => h.m),
     agreement: '—',
