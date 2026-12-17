@@ -15,7 +15,19 @@ function remarkContext(a){
   const b=a.bill, t=b.terms||{};
   return {
     month:b.month, city:b.city, kw:b.kw, days:b.days, bp:b.bp,
-    imp:b.imp, exp:b.exp, gen:b.gen,
+    imp:b.imp, exp:b.exp,
+    /* The generation the analysis actually used, not b.gen. MSEDCL
+       prints its figure, so b.gen is set and the two agree. MP prints
+       none and the agent types it, which lands in b.genManual -- so
+       sending b.gen blanked the Generation column on every MP remark.
+       That is the worst column to lose: it is the only figure a human
+       enters, so it is the likeliest to be wrong and the first thing
+       you would check when an MP diagnosis looks off. genSource says
+       which it was, since a typed figure deserves less trust than a
+       printed one. */
+    gen:a.gen&&a.gen.available?a.gen.current:null,
+    genSource:a.gen&&a.gen.available?a.gen.source:null,
+    genRejected:a.gen&&!a.gen.available?(a.gen.rejected||a.gen.reason||null):null,
     exportOffset:b.exportOffset, bankOpening:b.bankOpening,
     billedUnits:b.billedUnits, adjusted:b.adjusted, totalUnits:b.totalUnits,
     payable:b.payable,

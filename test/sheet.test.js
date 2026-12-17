@@ -49,6 +49,35 @@ test('a remark says which engine and DISCOM produced it', () => {
   assert.equal(mp.slabScale, 1.033333);
   assert.equal(mp.carryForward, 612.87);
 
+  /* The figure the agent typed must reach the sheet. b.gen is null on
+     every MP bill -- MP prints no generation -- so reading it there
+     blanked the Generation column on every MP remark. */
+  const typed = remarkContext({
+    bill: { engine: 'mp', gen: null, genManual: 742 },
+    gen: { available: true, source: 'manual', current: 742 },
+    recon: {}, delta: 0, confidence: 'high', dx: [{ id: 'X' }], prov: { verify: [] },
+  });
+  assert.equal(typed.gen, 742, 'a typed MP generation figure must not be dropped');
+  assert.equal(typed.genSource, 'manual', 'and must be marked as typed, not printed');
+
+  /* a printed MSEDCL figure comes through the same field, marked as
+     printed, so the two engines produce one comparable column */
+  const printed = remarkContext({
+    bill: { gen: 800 }, gen: { available: true, source: 'bill', current: 800 },
+    recon: {}, delta: 0, confidence: 'high', dx: [{ id: 'X' }], prov: { verify: [] },
+  });
+  assert.equal(printed.gen, 800);
+  assert.equal(printed.genSource, 'bill');
+
+  /* and a rejected figure records WHY, rather than silently reading as
+     "no generation" */
+  const bad = remarkContext({
+    bill: { engine: 'mp' }, gen: { available: false, rejected: 'above-capacity', ceil: 900 },
+    recon: {}, delta: 0, confidence: 'low', dx: [{ id: 'X' }], prov: { verify: [] },
+  });
+  assert.equal(bad.gen, null);
+  assert.equal(bad.genRejected, 'above-capacity');
+
   /* an MSEDCL bill has none of the MP fields and must still say so
      explicitly rather than omitting the key */
   const mh = remarkContext({
