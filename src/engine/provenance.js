@@ -20,6 +20,8 @@ const pvNum = v => v==null ? '—' : v.toLocaleString('en-IN');
 const pvRs = v => v==null ? '—' : '₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const pvRs0 = v => v==null ? '—' : '₹'+Math.round(v).toLocaleString('en-IN');
 
+const { rjChargeRows } = require('../copy/rj.js');
+
 function provenance(a){
   /* Who issued this bill. These notes tell the customer where to go to
      settle something, so naming the wrong utility sends them to a
@@ -45,7 +47,9 @@ function provenance(a){
     a.genPlausible?'सौर संचाने तयार केलेली युनिट':'सौर संचाने तयार केलेली युनिट (वापरण्यायोग्य नाही — खाली पाहा)',pvNum(b.gen));
   B('Billing period (days)','बिलिंग अवधि (दिन)','देयक कालावधी (दिवस)',String(b.days));
   B('Sanctioned load','मंज़ूर लोड','मंजूर भार',b.kw.toFixed(2)+' kW');
-  if(b.charges) B("This cycle's charge, as printed","इस चक्र का छपा हुआ चार्ज","या चक्राचा छापलेला आकार",pvRs(b.charges.current));
+  if(b.charges && b.engine==='rj') B('Bill lines 18 / 19 / 20 / 21','बिल की लाइन 18 / 19 / 20 / 21','देयकाच्या ओळी 18 / 19 / 20 / 21',
+    [b.charges.total18,b.charges.arrears,b.charges.solarCredit,b.charges.subsidy].map(pvRs).join(' / '));
+  else if(b.charges) B("This cycle's charge, as printed","इस चक्र का छपा हुआ चार्ज","या चक्राचा छापलेला आकार",pvRs(b.charges.current));
   B('Amount payable','देय राशि','देय रक्कम',pvRs0(b.payable));
   if(t.dueDate) B('Due date','देय तारीख़','देय तारीख',t.dueDate.replace(/-/g,'/'));
   if(t.afterDue!=null) B('Payable after the due date','देय तारीख़ के बाद देय','देय तारखेनंतरची रक्कम',pvRs0(t.afterDue));
@@ -69,7 +73,11 @@ function provenance(a){
      it must state the derivation this bill actually used. MP has no
      wheeling charge, and its duty is a printed figure rather than a flat
      percentage we applied. */
-  if(a.bill.engine==='mp'){
+  if(b.engine==='rj'){
+    /* only rows with a derivation: figures simply printed are not ours */
+    rjChargeRows(a).filter(r=>!/^(as printed|line \d+)$/.test(r[4])).forEach(r=>O(r[0],r[1],r[2],pvRs(Math.abs(r[3])),r[4],r[5],r[6]));
+    O("This cycle's charge",'इस चक्र का चार्ज','या चक्राचा आकार',pvRs(R.total),'line 18 − line 20 − line 21','लाइन 18 − लाइन 20 − लाइन 21','ओळ 18 − ओळ 20 − ओळ 21');
+  } else if(b.engine==='mp'){
     O('Fuel & power purchase surcharge','ईंधन एवं पावर परचेज़ अधिभार','इंधन व वीज खरेदी अधिभार',pvRs(R.fppas),
       'as printed on the bill','बिल पर छपा हुआ','देयकावर छापलेले');
     O('Electricity duty','विद्युत शुल्क','वीज शुल्क',pvRs(R.duty),
@@ -111,6 +119,14 @@ function provenance(a){
     V('Madhya Pradesh bills do not print the slab rates, so the energy charge is rebuilt from the published MP residential slabs and checked against the figure printed on your bill.',
       'मध्य प्रदेश के बिल पर स्लैब की दरें नहीं छपतीं, इसलिए ऊर्जा शुल्क प्रकाशित MP घरेलू स्लैब से दोबारा बनाया जाता है और आपके बिल पर छपी रकम से मिलाया जाता है।',
       'मध्य प्रदेशच्या देयकावर टप्प्यांचे दर छापलेले नसतात, म्हणून वीज आकार प्रसिद्ध MP घरगुती टप्प्यांवरून पुन्हा तयार करून तो देयकावर छापलेल्या रकमेशी ताडून पाहिला जातो.');
+  else if(b.engine==='rj' && b.totalUnits>0)
+    V('JVVNL bills do not print the slab rates, so the energy charge is rebuilt from rates worked out from other JVVNL bills and checked against the figure printed on yours.',
+      'JVVNL के बिल पर स्लैब की दरें नहीं छपतीं, इसलिए ऊर्जा शुल्क दूसरे JVVNL बिलों से निकाली गई दरों पर दोबारा बनाकर आपके बिल की छपी रकम से मिलाया जाता है।',
+      'JVVNL च्या देयकावर टप्प्यांचे दर छापलेले नसतात, म्हणून वीज आकार इतर JVVNL देयकांवरून काढलेल्या दरांनी पुन्हा तयार करून तुमच्या देयकावरील रकमेशी ताडला जातो.');
+  else if(b.engine==='rj')
+    V('This bill has no energy charge, so it does not show which slab rates apply to you at the moment.',
+      'इस बिल में ऊर्जा शुल्क नहीं है, इसलिए इससे पता नहीं चलता कि अभी आप पर कौन-सी स्लैब दरें लागू हैं।',
+      'या देयकात वीज आकार नाही, त्यामुळे सध्या तुम्हाला कोणते टप्पे-दर लागू आहेत हे यातून कळत नाही.');
   else if(!b.slabs)
     V('The energy rate row could not be read on this bill, so standard MSEDCL residential rates were assumed.',
       'इस बिल पर एनर्जी रेट की लाइन नहीं पढ़ी जा सकी, इसलिए MSEDCL के सामान्य घरेलू रेट मान लिए गए।',

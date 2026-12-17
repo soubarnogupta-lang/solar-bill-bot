@@ -1,5 +1,6 @@
 const { parseMSEDCL } = require('./msedcl.js');
 const { parseMP, detectDiscom } = require('./mp.js');
+const { parseJVVNL, detectRajasthan } = require('./jvvnl.js');
 
 /* ============================================================
    DISCOM REGISTRY — identify the issuer, hand off to its parser.
@@ -24,6 +25,13 @@ const PARSERS = [
     name: 'MP',
     claims: text => detectDiscom(text) != null,
     parse: parseMP
+  },
+  {
+    /* Claims all three Rajasthan DISCOMs so an Ajmer or Jodhpur bill is
+       named as such, rather than called unrecognisable. */
+    name: 'JVVNL',
+    claims: text => detectRajasthan(text) != null,
+    parse: parseJVVNL
   }
 ];
 
@@ -46,7 +54,7 @@ function detectAndParse(items) {
     try { return p.parse(items); }
     catch (e) { errs.push(e); }
   }
-  const GENERIC = ['NOT_MSEDCL', 'NOT_MP'];
+  const GENERIC = ['NOT_MSEDCL', 'NOT_MP', 'NOT_JVVNL'];
   const specific = errs.find(e => e && e.code && GENERIC.indexOf(e.code) < 0);
   throw specific || errs[errs.length - 1] || { code: 'NOT_MSEDCL', diag: {} };
 }

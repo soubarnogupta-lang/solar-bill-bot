@@ -17,6 +17,8 @@
    ============================================================ */
 
 const { niceDate, monthYear } = require('../util.js');
+const { engineOf } = require('./engines.js');
+const { rjChargeRows } = require('../copy/rj.js');
 const stripTags = s => String(s).replace(/<[^>]*>/g,'');
 const wuNum = v => v==null ? '—' : v.toLocaleString('en-IN');
 const wuRs = v => v==null ? '—' : '₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -35,6 +37,7 @@ const WU = {
     lGenApp: 'Units your solar generated (from your SolarSquare App, not printed on the bill)',
     lPayable: 'Amount payable',
     hNet: 'HOW YOUR SOLAR UNITS WERE ADJUSTED',
+    netSurplus: (imp,adj,extra,d) => `${d} first sets your solar export off against what you drew from the grid, then pays you in money for anything left over. All ${wuNum(imp)} units you took from the grid were covered by ${wuNum(adj)} units of export, so you were billed for 0 units, and ${d} bought the remaining ${wuNum(extra)} units from you.`,
     net: (imp,adj,billed,d) => `${d} does not bill your solar export separately — it sets those units off against what you drew from the grid. Against ${wuNum(imp)} units taken from the grid, ${wuNum(adj)} units of export were adjusted, so you were billed for ${wuNum(billed)} units.`,
     netHome: (gen,exp,self,imp,total) => `Of the ${wuNum(gen)} units your solar generated, ${wuNum(exp)} went to the grid and ${wuNum(self)} were used directly in your home. Adding the ${wuNum(imp)} units drawn from the grid, your home used about ${wuNum(total)} units in total. This is a different figure from the units you were billed for, because billing nets export against import.`,
     hCharges: 'HOW THE CHARGES ADD UP',
@@ -72,6 +75,7 @@ const WU = {
     lGenApp: 'आपके सोलर से बनी यूनिट (SolarSquare App से — बिल पर छपी नहीं)',
     lPayable: 'देय राशि',
     hNet: 'आपकी सोलर यूनिट कैसे समायोजित हुईं',
+    netSurplus: (imp,adj,extra,d) => `${d} पहले आपके सोलर एक्सपोर्ट को आपकी ली गई यूनिट में से घटाती है, फिर जो बचे उसका पैसा देती है। ग्रिड से ली गई सभी ${wuNum(imp)} यूनिट ${wuNum(adj)} यूनिट एक्सपोर्ट से पूरी हो गईं, इसलिए आपका बिल 0 यूनिट का बना, और बची हुई ${wuNum(extra)} यूनिट ${d} ने आपसे ख़रीद लीं।`,
     net: (imp,adj,billed,d) => `${d} आपके सोलर एक्सपोर्ट का अलग भुगतान नहीं करती — वह उन यूनिट को आपकी ली गई यूनिट में से घटा देती है। ग्रिड से ली गई ${wuNum(imp)} यूनिट में से ${wuNum(adj)} यूनिट एक्सपोर्ट समायोजित हुईं, इसलिए आपका बिल ${wuNum(billed)} यूनिट का बना।`,
     netHome: (gen,exp,self,imp,total) => `आपके सोलर से बनी ${wuNum(gen)} यूनिट में से ${wuNum(exp)} ग्रिड को गईं और ${wuNum(self)} सीधे घर में इस्तेमाल हुईं। इसमें ग्रिड से ली गई ${wuNum(imp)} यूनिट जोड़ें तो आपके घर ने कुल लगभग ${wuNum(total)} यूनिट इस्तेमाल कीं। यह संख्या बिल वाली यूनिट से अलग है, क्योंकि बिल में एक्सपोर्ट को इम्पोर्ट में से घटाया जाता है।`,
     hCharges: 'चार्ज कैसे जुड़े',
@@ -109,6 +113,7 @@ const WU = {
     lGenApp: 'तुमच्या सौर संचाने तयार केलेली युनिट (SolarSquare App मधून — देयकावर छापलेली नाही)',
     lPayable: 'देय रक्कम',
     hNet: 'तुमची सौर युनिट कशी समायोजित झाली',
+    netSurplus: (imp,adj,extra,d) => `${d} आधी तुमचा सौर एक्सपोर्ट तुम्ही घेतलेल्या युनिटमधून वजा करते आणि उरलेल्या युनिटचे पैसे देते. ग्रिडमधून घेतलेली सर्व ${wuNum(imp)} युनिट ${wuNum(adj)} युनिट एक्सपोर्टने भरून निघाली, त्यामुळे तुम्हाला 0 युनिटचे देयक लागले, आणि उरलेली ${wuNum(extra)} युनिट ${d} ने तुमच्याकडून विकत घेतली.`,
     net: (imp,adj,billed,d) => `${d} तुमच्या सौर एक्सपोर्टचे वेगळे पैसे देत नाही — ती युनिट तुम्ही ग्रिडमधून घेतलेल्या युनिटमधून वजा करते. ग्रिडमधून घेतलेल्या ${wuNum(imp)} युनिटमधून ${wuNum(adj)} युनिट एक्सपोर्ट समायोजित झाली, त्यामुळे तुम्हाला ${wuNum(billed)} युनिटचे देयक लागले.`,
     netHome: (gen,exp,self,imp,total) => `तुमच्या सौर संचाने तयार केलेल्या ${wuNum(gen)} युनिटपैकी ${wuNum(exp)} ग्रिडला गेली आणि ${wuNum(self)} थेट तुमच्या घरात वापरली गेली. त्यात ग्रिडमधून घेतलेली ${wuNum(imp)} युनिट मिळवली, तर तुमच्या घराने एकूण सुमारे ${wuNum(total)} युनिट वापरली. हा आकडा ज्या युनिटचे देयक लागले त्यापेक्षा वेगळा आहे, कारण देयकात एक्सपोर्ट इम्पोर्टमधून वजा केले जाते.`,
     hCharges: 'आकार कसे जमले',
@@ -145,7 +150,10 @@ function writeup(a, lang){
   /* Who issued the bill, and whether its slab rates are printed on it.
      Both differ by state and both appear in customer-facing sentences. */
   const DN = b.discomName || 'MSEDCL';
-  const ratesPrinted = b.engine !== 'mp';
+  const ratesPrinted = engineOf(b).ratesPrinted;
+  /* A negative payable is money owed to the customer. */
+  const credit = b.payable<0;
+  const creditText = v => wuRs0(-v)+({en:' credit in your favour',hi:' आपके पक्ष में जमा',mr:' तुमच्या बाजूने जमा'})[L_];
   /* The resolved generation figure, which for MP was typed in rather
      than printed — b.gen is null there, and reading it produced a
      bullet that said the plant generated "—" units. */
@@ -158,17 +166,22 @@ function writeup(a, lang){
   out.push(bullet(`${W.lImport}: ${wuNum(b.imp)}`));
   out.push(bullet(`${W.lExport}: ${wuNum(b.exp)}`));
   if(a.gen.available && a.genPlausible) out.push(bullet(`${a.gen.source==='manual'?W.lGenApp:W.lGen}: ${wuNum(GEN)}`));
-  out.push(bullet(`${W.lPayable}: ${wuRs0(b.payable)}${t.dueDate?`, ${W.dueBy(wuDate(t.dueDate))}`:''}`));
+  out.push(bullet(`${W.lPayable}: ${credit?creditText(b.payable):wuRs0(b.payable)}${t.dueDate&&!credit?`, ${W.dueBy(wuDate(t.dueDate))}`:''}`));
   out.push('');
 
-  out.push(W.hNet, W.net(b.imp, b.exportOffset, a.totalUnits, DN));
+  out.push(W.hNet, b.surplus>0 ? W.netSurplus(b.imp, b.exportOffset, b.surplus, DN) : W.net(b.imp, b.exportOffset, a.totalUnits, DN));
   if(a.genPlausible) out.push('', W.netHome(GEN, b.exp, a.selfUse, b.imp, a.consumption));
   out.push('');
 
   if(b.charges){
     out.push(W.hCharges);
-    out.push(money(W.cFixed, R.fixed));
-    out.push(money(W.cEnergy(a.totalUnits, ratesPrinted), R.energy));
+    if(b.engine==='rj'){
+      const k={en:0,hi:1,mr:2}[L_];
+      rjChargeRows(a).forEach(r=>out.push(bullet(r[k]+' ('+r[4+k]+'): '+(r[3]<0?'− ':'')+wuRs(Math.abs(r[3])))));
+    } else {
+      out.push(money(W.cFixed, R.fixed));
+      out.push(money(W.cEnergy(a.totalUnits, ratesPrinted), R.energy));
+    }
     /* MP levies no wheeling charge and its duty is not a flat 16%, so the
        pasted summary must list MP's own components or it states charges
        the customer's bill does not have. */
@@ -178,26 +191,26 @@ function writeup(a, lang){
       if(R.ccb) out.push(money('CCB adjustment', R.ccb));
       if(R.rebates) out.push(money('Rebates & charges', R.rebates));
       if(R.subsidy) out.push(money('Government subsidy', R.subsidy));
-    } else {
+    } else if(b.engine!=='rj'){
       out.push(money(W.cWheel(a.totalUnits), R.wheeling));
       out.push(money(W.cFuel, R.fuel));
       out.push(money(W.cDuty, R.duty));
     }
-    out.push(money(W.cThis, R.total));
+    out.push(R.total<0 ? bullet(W.cThis+': − '+wuRs(-R.total)) : money(W.cThis, R.total));
     /* Sign the adjustment explicitly: "Credit ₹71.24" between a charge
        and a total reads as though it were being added. */
     const arr=b.charges.arrears;
     if(Math.abs(arr)>1){
-      const isRounding=Math.abs(arr)<=5;
+      const isRounding=b.engine!=='rj' && Math.abs(arr)<=5;
       out.push(bullet((isRounding?W.cRound:(arr>0?W.cArrearsDue:W.cArrearsCredit))+': '
         +(arr<0?'− ':'+ ')+wuRs(Math.abs(arr))));
     }
-    out.push(money(W.cTotal, b.payable));
+    out.push(credit ? bullet(W.cTotal+': '+creditText(b.payable)) : money(W.cTotal, b.payable));
     if(a.delta===0) out.push('', W.matched);
     out.push('');
   }
 
-  if(t.dueDate){
+  if(t.dueDate && !credit){
     out.push(W.hPay);
     if(t.promptAmount!=null) out.push(bullet(W.pEarly(wuDate(t.promptDate), wuRs0(t.promptAmount), wuRs0(t.rebate))));
     out.push(bullet(W.pDue(wuDate(t.dueDate), wuRs0(b.payable))));
@@ -222,7 +235,7 @@ function writeup(a, lang){
 
   /* The headline reason, plus any second reason that is a real cost
      driver — not the standing notes that appear on every bill. */
-  const reasons=a.dx.filter(d=>d.id!=='CHARGE_FLOOR').slice(0,2);
+  const reasons=a.dx.filter(d=>d.id!=='CHARGE_FLOOR' && d.id!=='RJ_CHARGE_FLOOR').slice(0,2);
   if(reasons.length){
     out.push(W.hWhy);
     /* Each reason keeps its heading. Two explanations can quote

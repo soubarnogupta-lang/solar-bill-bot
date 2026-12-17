@@ -107,6 +107,25 @@ for (const file of fixtureFiles) {
       return;
     }
 
+    /* Rajasthan: every line is modelled, so unlike MP the delta must be
+       exactly zero. A closure is null when the bill gives nothing to
+       test it on; which ones are null is pinned too, so a check cannot
+       quietly stop running. */
+    if (exp.engine === 'rj') {
+      const a = analyse(bill), c = bill.charges;
+      const s = require('../src/engine/tariff-rj.js').scheduleOfRJ(bill);
+      const got = { current: c.current, arrears: c.arrears, subsidy: c.subsidy, solarCredit: c.solarCredit,
+        rates: s ? s.id : null, top: a.dx[0].id };
+      const miss = Object.keys(exp).map(k => [k, k in got ? got[k] : bill[k], exp[k]])
+        .filter(([, g, w]) => JSON.stringify(g) !== JSON.stringify(w));
+      if (a.delta !== 0) miss.push(['delta', a.delta, 0]);
+      const note = miss.map(([k, g, w]) => `${k}: got ${JSON.stringify(g)} want ${JSON.stringify(w)}`).join('; ');
+      results.push(miss.length ? { file, status: 'FAIL', note }
+        : { file, status: 'PASS', note: `delta ₹0.00 · ${bill.totalUnits} units · ${bill.payable}` });
+      assert.equal(miss.length, 0, `${file}: ${note}`);
+      return;
+    }
+
     const checks = [
       ['city', bill.city, exp.city],
       ['kw', bill.kw, exp.kw],

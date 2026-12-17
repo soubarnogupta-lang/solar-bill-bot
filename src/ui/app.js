@@ -5,6 +5,7 @@ const FAIL_COPY = require('../copy/fail.js');
 const { extractItems } = require('../parsers/extract.js');
 const { parseFromItems } = require('../parsers/index.js');
 const { genProvider, capacityOf } = require('../engine/analyse.js');
+const { engineOf } = require('../engine/engines.js');
 const { render } = require('./render.js');
 
 function setLang(l){state.LANG=l;LANGS.forEach(x=>$('lang-'+x).ariaPressed=l===x);paintStatic();if(state.CUR)render()}
@@ -156,7 +157,7 @@ async function handleFiles(list){
     const bill=parseFromItems(items);
     /* Only bills that genuinely print no generation are asked about; an
        MSEDCL bill carries its own figure and must never prompt. */
-    if(bill.gen==null && bill.engine==='mp'){
+    if(bill.gen==null && !engineOf(bill).printsGen){
       const g=await askGeneration(bill);
       if(g!=null) bill.genManual=g;
       show('screen-proc'); resetProc();

@@ -1,5 +1,7 @@
-const { WHEEL, DUTY, marginalRate, reconstruct, facOf, fixedOf } = require('./tariff.js');
-const { MP_RATES_CONFIRMED, marginalRateMP, reconstructMP } = require('./tariff-mp.js');
+const { WHEEL, DUTY, facOf, fixedOf } = require('./tariff.js');
+const { MP_RATES_CONFIRMED } = require('./tariff-mp.js');
+const { engineOf } = require('./engines.js');
+const { rjInCredit, rjCycle, rjStanding } = require('../copy/rj.js');
 const { mLabel, niceDate, inr0 } = require('../util.js');
 
 /* ============================================================
@@ -12,7 +14,7 @@ function diagnose(a){
      rather than generalised: a rule that is merely inapplicable can be
      skipped, but one that is subtly wrong for a state reads as
      authoritative and is worse than saying nothing. */
-  const isMP = b.engine==='mp';
+  const E = engineOf(b), isMP = E.key==='mp', isRJ = E.key==='rj';
   /* Bills that don't name their issuer are MSEDCL, so this renders
      byte-identically for every existing bill. */
   const DNAME = b.discomName || 'MSEDCL';
@@ -141,9 +143,13 @@ function diagnose(a){
     mr_t:'या देयकावर काहीही देय नाही',
     mr:`या चक्राचा <b>₹${R.total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b> चा आकार तुमच्या खात्यावर आधीच असलेल्या जमेतून भागला, त्यामुळे देय रक्कम <b>₹०</b> आहे. म्हणूनच देयकावरील रकमेचा रकाना रिकामा आहे — यावेळी काहीही भरायचे नाही.`});
 
+  /* Rajasthan prints credit as a negative payable. */
+  const inCredit = isRJ && b.payable<0;
+  if(inCredit) out.push(rjInCredit(a));
+
   const ROUNDING=5;
   let arrearsDx=null;
-  if(!zeroPayable && b.charges && Math.abs(b.charges.arrears)>ROUNDING){
+  if(!zeroPayable && !inCredit && b.charges && Math.abs(b.charges.arrears)>ROUNDING){
     const owed=b.charges.arrears>0, amt=Math.abs(b.charges.arrears).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),
           cur=R.total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
     /* When money is owed and the bill's own payment history shows nothing
@@ -242,12 +248,16 @@ function diagnose(a){
      also low. */
   if(a.genPlausible && a.consBaselineOk && !genDrivesImport && !followsZeroMonth){
     const gr=Math.round((a.consumption/a.consMean3-1)*100);
+    /* "in line with your recent months" is a claim about generation, so
+       for Rajasthan it is made only when it is true. The older engines
+       still make it unconditionally; their output is unchanged here. */
+    const sameGen = !isRJ || a.genInLine;
     if(gr>=15) out.push({id:'CONSUMPTION_GROWTH',sev:'b',route:'l1',
       en_t:'Your home used more electricity this cycle', hi_t:'इस बार आपके घर ने ज़्यादा बिजली इस्तेमाल की',
-      en:`Your home used <b>${a.consumption.toLocaleString('en-IN')} units</b> against a recent average of <b>${a.consMean3.toLocaleString('en-IN')}</b> — up ${gr}%. Your solar made <b>${a.gen.current}</b> of those, in line with your own recent months, so the rest came from the grid.`,
-      hi:`आपके घर ने <b>${a.consumption.toLocaleString('en-IN')} यूनिट</b> इस्तेमाल कीं, जबकि हाल का औसत <b>${a.consMean3.toLocaleString('en-IN')}</b> है — ${gr}% ज़्यादा। सोलर ने <b>${a.gen.current}</b> यूनिट बनाईं, जो पिछले महीनों जैसी ही हैं। बाकी ग्रिड से आईं।`,
+      en:`Your home used <b>${a.consumption.toLocaleString('en-IN')} units</b> against a recent average of <b>${a.consMean3.toLocaleString('en-IN')}</b> — up ${gr}%. Your solar made <b>${a.gen.current}</b> of those${sameGen?', in line with your own recent months, so the rest came from the grid':'; the rest came from the grid'}.`,
+      hi:`आपके घर ने <b>${a.consumption.toLocaleString('en-IN')} यूनिट</b> इस्तेमाल कीं, जबकि हाल का औसत <b>${a.consMean3.toLocaleString('en-IN')}</b> है — ${gr}% ज़्यादा। सोलर ने <b>${a.gen.current}</b> यूनिट बनाईं${sameGen?', जो पिछले महीनों जैसी ही हैं':''}। बाकी ग्रिड से आईं।`,
       mr_t:'या चक्रात तुमच्या घराने जास्त वीज वापरली',
-      mr:`तुमच्या घराने <b>${a.consumption.toLocaleString('en-IN')} युनिट</b> वापरली, तर अलीकडची सरासरी <b>${a.consMean3.toLocaleString('en-IN')}</b> आहे — ${gr}% जास्त. त्यातली <b>${a.gen.current}</b> युनिट तुमच्या सौर संचाने तयार केली, जी तुमच्या मागील महिन्यांप्रमाणेच आहेत; उरलेली ग्रिडमधून आली.`});
+      mr:`तुमच्या घराने <b>${a.consumption.toLocaleString('en-IN')} युनिट</b> वापरली, तर अलीकडची सरासरी <b>${a.consMean3.toLocaleString('en-IN')}</b> आहे — ${gr}% जास्त. त्यातली <b>${a.gen.current}</b> युनिट तुमच्या सौर संचाने तयार केली${sameGen?', जी तुमच्या मागील महिन्यांप्रमाणेच आहेत':''}; उरलेली ग्रिडमधून आली.`});
   }
 
   if(a.genPlausible && a.yieldMedian && a.yield<.7*a.yieldMedian) out.push({id:'GEN_BELOW_BASELINE',sev:'a',route:'com',
@@ -274,6 +284,8 @@ function diagnose(a){
       mr:`ग्रिडमधून घेतलेली वीज <b>${b.imp}</b> युनिट होती, तर अलीकडची सरासरी <b>${a.impMean3}</b> आहे — ${gr}% जास्त.`});
   }
 
+  if(isRJ) out.push(...rjCycle(a));
+
   if(b.bankOpening>0) out.push({id:'BANK_EXHAUSTED',sev:'b',route:'l1',
     en_t:'Your banked units were used up', hi_t:'आपकी बैंक की गई यूनिट खत्म हो गईं',
     en:`You carried <b>${b.bankOpening}</b> banked units into this cycle and they were fully set off, so you were billed for <b>${b.billedUnits}</b> instead of <b>${b.imp-b.exp}</b>. Next month starts without that cushion.`,
@@ -286,14 +298,17 @@ function diagnose(a){
      bill (two of thirteen do not reproduce), and MP's consumption
      history prints the IMPORT register difference rather than net units,
      so `a.prev` is not comparable with this cycle's net figure at all. */
-  if(a.prev && a.totalUnits>0 && !(isMP && !MP_RATES_CONFIRMED)){
+  /* Not for Rajasthan: its total moves with duty on home use and a
+     scheme that steps at 100 and 200 units, so a change in the bill
+     cannot be put down to the slabs alone. */
+  if(!isRJ && a.prev && a.totalUnits>0 && !(isMP && !MP_RATES_CONFIRMED)){
     const pu=a.prev.i-a.prev.e;
     if(pu>0 && a.totalUnits>pu){
-      const du=Math.round((a.totalUnits/pu-1)*100), pr=(isMP?reconstructMP:reconstruct)({...b,totalUnits:pu}).total, cr=R.total;
+      const du=Math.round((a.totalUnits/pu-1)*100), pr=E.reconstruct({...b,totalUnits:pu}).total, cr=R.total;
       /* Each state's own first and top slab, and its own rate function —
          quoting MSEDCL's 100/500 boundaries on an MP bill would name
          slab edges that bill does not have. */
-      const mr_=isMP?marginalRateMP:marginalRate;
+      const mr_=E.rate;
       const loU=isMP?50:Math.round(100*bp), hiU=isMP?300:Math.round(500*bp);
       const loR=mr_(10,b), hiR=mr_(isMP?400:600*bp,b);
       const dr=Math.round((cr/pr-1)*100);
@@ -316,7 +331,9 @@ function diagnose(a){
      nor tied to sanctioned load. Saying otherwise told a solar customer
      their fixed charge was beyond reach when in fact it is one of the
      things importing less actually reduces. */
-  if(isMP){
+  if(isRJ){
+    out.push(...rjStanding(a));
+  } else if(isMP){
     const mfx=(b.charges&&b.charges.fixed)||0, mduty=(b.charges&&b.charges.duty)||0, mfp=(b.charges&&b.charges.fppas)||0;
     out.push({id:'MP_CHARGE_FLOOR',sev:'g',route:'l1',
       en_t:'Your "fixed" charge is not fixed', hi_t:'आपका "फिक्स्ड" चार्ज फिक्स नहीं है',

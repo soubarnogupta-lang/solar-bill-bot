@@ -16,7 +16,7 @@ const FAIL_COPY={
   SCANNED_PHOTO:['This looks like a bill photographed through a scanning app','Scanning apps read the text with their own character recognition, which can misread digits and labels — not reliable enough for us to trust automatically. Send us the original PDF your electricity company sent you and we\'ll read it directly.'],
 
   /* ---- Maharashtra ---- */
-  NOT_MSEDCL:['We couldn\'t tell which electricity company this bill is from','Right now we read Maharashtra (MSEDCL) and Madhya Pradesh (MPCZ, MPEZ, MPWZ) residential solar bills. We\'re adding more states.'],
+  NOT_MSEDCL:['We couldn\'t tell which electricity company this bill is from','Right now we read Maharashtra (MSEDCL), Madhya Pradesh (MPCZ, MPEZ, MPWZ) and Jaipur (JVVNL) residential solar bills. We\'re adding more states.'],
   NOT_RESIDENTIAL:['This looks like a commercial or industrial connection','Right now we only read Residential (LT-I) bills. Commercial and industrial tariffs work differently — send it to us and we\'ll take a look.'],
   NO_SOLAR_BLOCK:['We couldn\'t find the solar section on this bill','This may be a bill from before your solar was added to your electricity company\'s billing, or a different bill format.'],
   NO_METER_TABLE:['We couldn\'t find the meter readings','The import and export rows aren\'t where we expect them on this bill.'],
@@ -27,7 +27,7 @@ const FAIL_COPY={
      NOT_MP never reaches the customer on its own: parsers/index.js keeps
      the more specific failure when one parser claimed the bill. It is
      here so the screen is never blank if that changes. */
-  NOT_MP:['We couldn\'t tell which electricity company this bill is from','Right now we read Maharashtra (MSEDCL) and Madhya Pradesh (MPCZ, MPEZ, MPWZ) residential solar bills. We\'re adding more states.'],
+  NOT_MP:['We couldn\'t tell which electricity company this bill is from','Right now we read Maharashtra (MSEDCL), Madhya Pradesh (MPCZ, MPEZ, MPWZ) and Jaipur (JVVNL) residential solar bills. We\'re adding more states.'],
   MP_OLD_TEMPLATE:['This is an older Madhya Pradesh bill format','Your electricity company changed its bill layout, and we can only read the current one. Download the latest bill from the MP portal and send us that.'],
   MP_NOT_RESIDENTIAL:['This looks like a commercial or industrial connection','Right now we only read Residential (LT-I) bills. Commercial and industrial tariffs work differently — send it to us and we\'ll take a look.'],
   MP_NO_MONTH:['We couldn\'t find the bill month','The "BILL MONTH" line isn\'t where we expect it. This may be a different bill format — send it to us and we\'ll take a look.'],
@@ -36,6 +36,17 @@ const FAIL_COPY={
   MP_NO_NET_UNITS:['We couldn\'t find the units you were billed for','The net consumption figure isn\'t where we expect it on this bill.'],
   MP_NO_CHARGE_BLOCK:['We couldn\'t find the charge breakdown','The "DETAILED BILL BREAKUP" section isn\'t where we expect it on this bill.'],
   MP_NO_CLOSURE:['The numbers on this bill don\'t add up the way we expect','Your bill prints its own breakdown and its own formula, and we check both against the total. They didn\'t agree here, so we\'d rather a person looked at it than show you a figure we can\'t stand behind.'],
+
+  /* ---- Rajasthan ---- */
+  NOT_JVVNL:['We couldn\'t tell which electricity company this bill is from','Right now we read Maharashtra (MSEDCL), Madhya Pradesh (MPCZ, MPEZ, MPWZ) and Jaipur (JVVNL) residential solar bills. We\'re adding more states.'],
+  RJ_SISTER_DISCOM:['This is an Ajmer or Jodhpur bill','In Rajasthan we can only read Jaipur (JVVNL) bills so far. Send this one to us and a person will read it for you.'],
+  RJ_NO_CATEGORY:['We couldn\'t find the connection category','The "Category" line isn\'t where we expect it on this bill. Send it to us and we\'ll read it by hand.'],
+  RJ_NOT_DOMESTIC:['This doesn\'t look like a home connection','Right now we only read domestic (DS) bills. Other tariffs work differently — send it to us and we\'ll take a look.'],
+  RJ_NOT_SOLAR:['This bill has no solar meter on it','It doesn\'t show the separate import and export readings a solar connection has. If your solar is installed, it may not be registered on this connection yet — we can check that for you.'],
+  RJ_NO_CHARGES:['We couldn\'t read every line of the bill details','One or more of the numbered charge lines isn\'t where we expect it. Send it to us and we\'ll read it by hand.'],
+  RJ_NO_READINGS:['We couldn\'t find the meter readings','The import and export figures aren\'t where we expect them on this bill. Send it to us and we\'ll read it by hand.'],
+  RJ_NO_HEADER:['We couldn\'t read the billing period','The reading dates, billing period or billed units aren\'t where we expect them. Send it to us and we\'ll read it by hand.'],
+  RJ_NO_CLOSURE:['The numbers on this bill don\'t add up the way we expect','We add up the numbered lines on your bill and check them against its own totals. They didn\'t agree here, so we\'d rather a person looked at it than show you a figure we can\'t stand behind.'],
 
   UNKNOWN:['We couldn\'t read this bill','Something went wrong while reading it.']
 };

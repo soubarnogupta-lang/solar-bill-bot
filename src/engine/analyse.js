@@ -1,5 +1,5 @@
-const { reconstruct, yieldOf, YIELD_MAX, YIELD_MIN } = require('./tariff.js');
-const { reconstructMP } = require('./tariff-mp.js');
+const { yieldOf, YIELD_MAX, YIELD_MIN } = require('./tariff.js');
+const { engineOf } = require('./engines.js');
 const { diagnose } = require('./diagnose.js');
 const { provenance } = require('./provenance.js');
 
@@ -99,7 +99,7 @@ function analyse(b){
      formula, so they reconstruct differently — see tariff-mp.js. Bills
      with no engine set are MSEDCL, which keeps the original path byte
      for byte. */
-  a.recon = b.engine==='mp' ? reconstructMP(b) : reconstruct(b);
+  a.recon = engineOf(b).reconstruct(b);
   a.capacity=capacityOf(b);
 
   /* Read failures downgrade confidence. Bill anomalies do not — a replaced meter
@@ -150,8 +150,12 @@ function analyse(b){
      nothing they can act on and reads as a defect. The growth rules state
      a percentage only when the base can support one. */
   a.consBaselineOk = a.consMean3!=null && a.consMean3>=BASELINE_MIN_UNITS;
+  /* Whether "in line with your recent months" may be said of the solar. */
+  a.genInLine = !!(a.genPlausible && a.yieldMedian && a.yield>=.85*a.yieldMedian && a.yield<=1.15*a.yieldMedian);
   a.impBaselineOk  = a.impMean3!=null  && a.impMean3>=BASELINE_MIN_UNITS;
-  a.zeroMonths=b.hist.filter(x=>x.i===0&&x.e===0&&x.g===0).map(x=>x.m);
+  /* unbilledMonths: blank because the DISCOM billed two months at a time,
+     which is not a missed reading. Only Rajasthan sets it. */
+  a.zeroMonths=b.hist.filter(x=>x.i===0&&x.e===0&&x.g===0&&!(b.unbilledMonths||[]).includes(x.m)).map(x=>x.m);
   a.pay=paymentSummary(b);
   a.dx=diagnose(a);
   a.prov=provenance(a);
