@@ -2,6 +2,7 @@ const { WHEEL, DUTY, facOf, fixedOf } = require('./tariff.js');
 const { MP_RATES_CONFIRMED } = require('./tariff-mp.js');
 const { engineOf } = require('./engines.js');
 const { rjInCredit, rjCycle, rjStanding } = require('../copy/rj.js');
+const { upInCredit, upArrears, upNotRead, upCycle, upStanding } = require('../copy/up.js');
 const { mLabel, niceDate, inr0 } = require('../util.js');
 
 /* ============================================================
@@ -14,7 +15,7 @@ function diagnose(a){
      rather than generalised: a rule that is merely inapplicable can be
      skipped, but one that is subtly wrong for a state reads as
      authoritative and is worse than saying nothing. */
-  const E = engineOf(b), isMP = E.key==='mp', isRJ = E.key==='rj';
+  const E = engineOf(b), isMP = E.key==='mp', isRJ = E.key==='rj', isUP = E.key==='up';
   /* Bills that don't name their issuer are MSEDCL, so this renders
      byte-identically for every existing bill. */
   const DNAME = b.discomName || 'MSEDCL';
@@ -58,6 +59,8 @@ function diagnose(a){
     hi:`इस कनेक्शन पर <b>${b.capacity!=null?b.capacity:b.kw} kW</b> का सोलर प्लांट है, लेकिन एक्सपोर्ट रीडिंग बिलकुल नहीं बढ़ी — वह <b>${b.expCurr}</b> पर ही है, पिछली बार जितनी। इसलिए आपके पैनल ने ग्रिड को जो भेजा उसका कोई समायोजन आपकी <b>${b.imp.toLocaleString('en-IN')} यूनिट</b> इम्पोर्ट के सामने नहीं हुआ, और पूरा बिल बना।${b.readType&&/manual/i.test(b.readType)?' यह बिल स्मार्ट मीटर से नहीं, <b>मैनुअल</b> रीडिंग से बना है।' : ''} चालू प्लांट पर इसका मतलब लगभग हमेशा छूटी हुई रीडिंग होता है, यह नहीं कि प्लांट ने भेजना बंद कर दिया। ${DNAME} के पास दोबारा रीडिंग के लिए यह उठाएँ — हम मदद कर सकते हैं।`,
     mr_t:'या चक्रात एक्सपोर्टचे कोणतेही समायोजन झाले नाही',
     mr:`या जोडणीवर <b>${b.capacity!=null?b.capacity:b.kw} kW</b> चा सौर संच आहे, पण एक्सपोर्टचे रीडिंग अजिबात वाढले नाही — ते <b>${b.expCurr}</b> वरच आहे, मागच्या वेळेइतकेच. त्यामुळे तुमच्या पॅनेलने ग्रिडला पाठवलेले काहीही तुमच्या <b>${b.imp.toLocaleString('en-IN')} युनिट</b> आयातीसमोर वजा झाले नाही आणि पूर्ण रकमेचे देयक लागले. चालू संचावर याचा अर्थ जवळपास नेहमीच राहून गेलेले रीडिंग असतो. ${DNAME} कडे पुन्हा रीडिंगसाठी हे मांडावे — आम्ही मदत करू शकतो.`});
+
+  if(isUP && b.exportStalled) out.push(upNotRead(a));
 
   /* A net exporter: more went to the grid this cycle than came back, so
      the energy charge is nil and the bill is the fixed charge and duty
@@ -135,7 +138,7 @@ function diagnose(a){
      wording produces "you had a credit of ₹640.95, so less is payable",
      where the credit equals the charge by construction and the customer
      is left guessing what they owe. */
-  const zeroPayable = b.payable===0;
+  const zeroPayable = b.payable===0 && !isUP;
   if(zeroPayable) out.push({id:'ZERO_PAYABLE',sev:'g',route:'l1',
     en_t:'Nothing is payable on this bill', hi_t:'इस बिल पर कुछ भी देय नहीं है',
     en:`This cycle's charge of <b>₹${R.total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}</b> was covered by credit already on your account, so the amount due is <b>₹0</b>. That is why the amount box on your bill is blank — there is nothing to pay this time.`,
@@ -145,11 +148,13 @@ function diagnose(a){
 
   /* Rajasthan prints credit as a negative payable. */
   const inCredit = isRJ && b.payable<0;
+  const upCredit = isUP && b.payable<=0;
   if(inCredit) out.push(rjInCredit(a));
+  if(upCredit) out.push(upInCredit(a));
 
   const ROUNDING=5;
   let arrearsDx=null;
-  if(!zeroPayable && !inCredit && b.charges && Math.abs(b.charges.arrears)>ROUNDING){
+  if(!zeroPayable && !inCredit && !upCredit && b.charges && Math.abs(b.charges.arrears)>ROUNDING){
     const owed=b.charges.arrears>0, amt=Math.abs(b.charges.arrears).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),
           cur=R.total.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
     /* When money is owed and the bill's own payment history shows nothing
@@ -157,12 +162,16 @@ function diagnose(a){
        prints the date, so it can be said outright instead of offering
        "unpaid dues or a one-time fee" as a guess between two options. */
     const lapsed = owed && a.pay && a.pay.available && a.pay.monthsSince!=null && a.pay.monthsSince>=3;
-    arrearsDx = lapsed ? {id:'PAYMENTS_LAPSED',sev:'a',route:'l1',
+    const upOwed = owed && isUP ? upArrears(a) : null;
+    /* A rebate carried over, or a cycle in credit, explains the line
+       better than the age of the last payment does. */
+    arrearsDx = upOwed && (upOwed.id==='UP_REBATE_ADJUSTED' || R.total<0) ? upOwed : lapsed ? {id:'PAYMENTS_LAPSED',sev:'a',route:'l1',
       en_t:'Unpaid bills from earlier months are being carried forward', hi_t:'पिछले महीनों के बिना भरे बिल इसमें जुड़ते आ रहे हैं',
       en:`Your last recorded payment was <b>₹${inr0(a.pay.last.amount)}</b> on <b>${niceDate(a.pay.last.date)}</b> — about <b>${a.pay.monthsSince} months</b> before this bill. This cycle's own charge is <b>₹${cur}</b>; the remaining <b>₹${amt}</b> is the balance carried forward since then, not new usage.`,
       hi:`आपका आख़िरी दर्ज भुगतान <b>₹${inr0(a.pay.last.amount)}</b> था, <b>${niceDate(a.pay.last.date)}</b> को — इस बिल से लगभग <b>${a.pay.monthsSince} महीने</b> पहले। इस चक्र का अपना चार्ज <b>₹${cur}</b> है; बाकी <b>₹${amt}</b> तब से आगे बढ़ता आया बकाया है, नया इस्तेमाल नहीं।`,
       mr_t:'मागील महिन्यांची न भरलेली देयके पुढे येत आहेत',
       mr:`तुमचा शेवटचा नोंदलेला भरणा <b>₹${inr0(a.pay.last.amount)}</b> होता, <b>${niceDate(a.pay.last.date)}</b> रोजी — या देयकाच्या सुमारे <b>${a.pay.monthsSince} महिने</b> आधी. या चक्राचा स्वतःचा आकार <b>₹${cur}</b> आहे; उरलेले <b>₹${amt}</b> तेव्हापासून पुढे येत असलेली थकबाकी आहे, नवीन वापर नाही.`}
+    : upOwed ? upOwed
     : owed ? {id:'ARREARS_DUE',sev:'a',route:'l1',
       en_t:'Part of this bill is not this cycle\'s usage', hi_t:'इस बिल का कुछ हिस्सा इस चक्र के इस्तेमाल का नहीं है',
       en:`This cycle's own charge is <b>₹${cur}</b>. The rest — <b>₹${amt}</b> — is other charges on your account, such as unpaid dues from earlier bills or a one-time fee, not new usage. Send us the bill and we'll help you see exactly what it's for.`,
@@ -251,7 +260,7 @@ function diagnose(a){
     /* "in line with your recent months" is a claim about generation, so
        for Rajasthan it is made only when it is true. The older engines
        still make it unconditionally; their output is unchanged here. */
-    const sameGen = !isRJ || a.genInLine;
+    const sameGen = !(isRJ || isUP) || a.genInLine;
     if(gr>=15) out.push({id:'CONSUMPTION_GROWTH',sev:'b',route:'l1',
       en_t:'Your home used more electricity this cycle', hi_t:'इस बार आपके घर ने ज़्यादा बिजली इस्तेमाल की',
       en:`Your home used <b>${a.consumption.toLocaleString('en-IN')} units</b> against a recent average of <b>${a.consMean3.toLocaleString('en-IN')}</b> — up ${gr}%. Your solar made <b>${a.gen.current}</b> of those${sameGen?', in line with your own recent months, so the rest came from the grid':'; the rest came from the grid'}.`,
@@ -274,7 +283,9 @@ function diagnose(a){
     mr_t:'तुमची बहुतांश सौर वीज घरात न वापरता ग्रिडला गेली',
     mr:`तुमच्या सौर संचाच्या <b>${a.gen.current}</b> युनिटपैकी <b>${b.exp}</b> युनिट ग्रिडला गेली, आणि तरीही तुम्ही <b>${b.imp}</b> युनिट परत घेतली. याचा अर्थ तुमचा बहुतेक वापर सूर्यास्तानंतर होतो, जेव्हा सौर ऊर्जेचा उपयोग होत नाही. वॉशिंग मशीन, गीझर किंवा पंप दिवसा चालवल्यास हे देयक थेट कमी होईल.`});
 
-  if(!a.genPlausible && a.impBaselineOk && !followsZeroMonth){
+  /* Kanpur prints no past generation, so import is the only thing that
+     can be compared even when this month's generation is known. */
+  if((!a.genPlausible || (isUP && a.consMean3==null)) && a.impBaselineOk && !followsZeroMonth && !(isUP && b.days>45)){
     const gr=Math.round((b.imp/a.impMean3-1)*100);
     if(gr>=15) out.push({id:'IMPORT_GROWTH',sev:'b',route:'l1',
       en_t:'You drew more from the grid this cycle', hi_t:'इस बार आपने ग्रिड से ज़्यादा बिजली ली',
@@ -285,8 +296,9 @@ function diagnose(a){
   }
 
   if(isRJ) out.push(...rjCycle(a));
+  if(isUP) out.push(...upCycle(a));
 
-  if(b.bankOpening>0) out.push({id:'BANK_EXHAUSTED',sev:'b',route:'l1',
+  if(b.bankOpening>0 && !isUP) out.push({id:'BANK_EXHAUSTED',sev:'b',route:'l1',
     en_t:'Your banked units were used up', hi_t:'आपकी बैंक की गई यूनिट खत्म हो गईं',
     en:`You carried <b>${b.bankOpening}</b> banked units into this cycle and they were fully set off, so you were billed for <b>${b.billedUnits}</b> instead of <b>${b.imp-b.exp}</b>. Next month starts without that cushion.`,
     hi:`इस बार <b>${b.bankOpening}</b> बैंक यूनिट आगे आई थीं और पूरी एडजस्ट हो गईं, इसलिए <b>${b.imp-b.exp}</b> की जगह <b>${b.billedUnits}</b> यूनिट का बिल बना। अगले महीने यह सहारा नहीं होगा।`,
@@ -301,7 +313,8 @@ function diagnose(a){
   /* Not for Rajasthan: its total moves with duty on home use and a
      scheme that steps at 100 and 200 units, so a change in the bill
      cannot be put down to the slabs alone. */
-  if(!isRJ && a.prev && a.totalUnits>0 && !(isMP && !MP_RATES_CONFIRMED)){
+  /* Nor for Kanpur: its history is gross import, not net units. */
+  if(!isRJ && !isUP && a.prev && a.totalUnits>0 && !(isMP && !MP_RATES_CONFIRMED)){
     const pu=a.prev.i-a.prev.e;
     if(pu>0 && a.totalUnits>pu){
       const du=Math.round((a.totalUnits/pu-1)*100), pr=E.reconstruct({...b,totalUnits:pu}).total, cr=R.total;
@@ -333,6 +346,8 @@ function diagnose(a){
      things importing less actually reduces. */
   if(isRJ){
     out.push(...rjStanding(a));
+  } else if(isUP){
+    out.push(...upStanding(a));
   } else if(isMP){
     const mfx=(b.charges&&b.charges.fixed)||0, mduty=(b.charges&&b.charges.duty)||0, mfp=(b.charges&&b.charges.fppas)||0;
     out.push({id:'MP_CHARGE_FLOOR',sev:'g',route:'l1',

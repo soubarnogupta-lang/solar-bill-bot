@@ -126,6 +126,22 @@ for (const file of fixtureFiles) {
       return;
     }
 
+    /* Kanpur: every charge line is modelled, so the delta is exactly zero
+       and every closure is pinned, including the one bill whose printed
+       slab table contradicts its own energy charge. */
+    if (exp.engine === 'up') {
+      const a = analyse(bill), c = bill.charges;
+      const got = { current: c.current, arrears: c.arrears, penalty: c.penalty, other: c.other, promptAmount: bill.terms.promptAmount, diagnoses: a.dx.map(d => d.id) };
+      const miss = Object.keys(exp).map(k => [k, k in got ? got[k] : bill[k], exp[k]])
+        .filter(([, g, w]) => JSON.stringify(g) !== JSON.stringify(w));
+      if (a.delta !== 0) miss.push(['delta', a.delta, 0]);
+      const note = miss.map(([k, g, w]) => `${k}: got ${JSON.stringify(g)} want ${JSON.stringify(w)}`).join('; ');
+      results.push(miss.length ? { file, status: 'FAIL', note }
+        : { file, status: 'PASS', note: `delta ₹0.00 · ${bill.totalUnits} units · ${bill.payable}` });
+      assert.equal(miss.length, 0, `${file}: ${note}`);
+      return;
+    }
+
     const checks = [
       ['city', bill.city, exp.city],
       ['kw', bill.kw, exp.kw],

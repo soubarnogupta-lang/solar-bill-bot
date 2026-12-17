@@ -19,6 +19,7 @@
 const { niceDate, monthYear } = require('../util.js');
 const { engineOf } = require('./engines.js');
 const { rjChargeRows } = require('../copy/rj.js');
+const { upChargeRows } = require('../copy/up.js');
 const stripTags = s => String(s).replace(/<[^>]*>/g,'');
 const wuNum = v => v==null ? '—' : v.toLocaleString('en-IN');
 const wuRs = v => v==null ? '—' : '₹'+v.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -51,6 +52,7 @@ const WU = {
     hPay: 'WHEN TO PAY',
     pEarly: (d,a,s)=>`If paid by ${d}: ${a} (a saving of ${s})`,
     pDue: (d,a)=>`Amount due by ${d}: ${a}`,
+    pAfter: (d,a)=>`If paid after ${d}: ${a}`,
     pLate: (d,a,f)=>`If paid after ${d}: ${a} (includes a late payment charge of ${f})`,
     hPayHist: 'PAYMENTS RECORDED ON THIS BILL',
     phLine: (d,a)=>`${d}: ${a}`,
@@ -89,6 +91,7 @@ const WU = {
     hPay: 'कब तक भरें',
     pEarly: (d,a,s)=>`${d} तक भरने पर: ${a} (${s} की बचत)`,
     pDue: (d,a)=>`${d} तक देय राशि: ${a}`,
+    pAfter: (d,a)=>`${d} के बाद भरने पर: ${a}`,
     pLate: (d,a,f)=>`${d} के बाद भरने पर: ${a} (इसमें ${f} विलंब शुल्क शामिल है)`,
     hPayHist: 'इस बिल पर दर्ज भुगतान',
     phLine: (d,a)=>`${d}: ${a}`,
@@ -127,6 +130,7 @@ const WU = {
     hPay: 'कधी भरायचे',
     pEarly: (d,a,s)=>`${d} पर्यंत भरल्यास: ${a} (${s} ची बचत)`,
     pDue: (d,a)=>`${d} पर्यंत देय रक्कम: ${a}`,
+    pAfter: (d,a)=>`${d} नंतर भरल्यास: ${a}`,
     pLate: (d,a,f)=>`${d} नंतर भरल्यास: ${a} (यात ${f} विलंब आकार समाविष्ट आहे)`,
     hPayHist: 'या देयकावर नोंदलेले भरणे',
     phLine: (d,a)=>`${d}: ${a}`,
@@ -158,6 +162,8 @@ function writeup(a, lang){
      than printed — b.gen is null there, and reading it produced a
      bullet that said the plant generated "—" units. */
   const GEN = a.gen && a.gen.available ? a.gen.current : b.gen;
+  /* Kanpur gives its rebate up to the due date itself. */
+  const sameDay = t.promptAmount!=null && t.promptDate===t.dueDate;
   const money = (label,v) => bullet(label+': '+wuRs(v));
 
   out.push(W.subject(b,month), '', W.greet, '', W.intro(b,month), '');
@@ -166,7 +172,7 @@ function writeup(a, lang){
   out.push(bullet(`${W.lImport}: ${wuNum(b.imp)}`));
   out.push(bullet(`${W.lExport}: ${wuNum(b.exp)}`));
   if(a.gen.available && a.genPlausible) out.push(bullet(`${a.gen.source==='manual'?W.lGenApp:W.lGen}: ${wuNum(GEN)}`));
-  out.push(bullet(`${W.lPayable}: ${credit?creditText(b.payable):wuRs0(b.payable)}${t.dueDate&&!credit?`, ${W.dueBy(wuDate(t.dueDate))}`:''}`));
+  out.push(bullet(`${W.lPayable}: ${credit?creditText(b.payable):wuRs0(b.payable)}${t.dueDate&&!credit&&!sameDay?`, ${W.dueBy(wuDate(t.dueDate))}`:''}`));
   out.push('');
 
   out.push(W.hNet, b.surplus>0 ? W.netSurplus(b.imp, b.exportOffset, b.surplus, DN) : W.net(b.imp, b.exportOffset, a.totalUnits, DN));
@@ -175,9 +181,9 @@ function writeup(a, lang){
 
   if(b.charges){
     out.push(W.hCharges);
-    if(b.engine==='rj'){
+    if(b.engine==='rj' || b.engine==='up'){
       const k={en:0,hi:1,mr:2}[L_];
-      rjChargeRows(a).forEach(r=>out.push(bullet(r[k]+' ('+r[4+k]+'): '+(r[3]<0?'− ':'')+wuRs(Math.abs(r[3])))));
+      (b.engine==='up'?upChargeRows:rjChargeRows)(a).forEach(r=>out.push(bullet(r[k]+' ('+r[4+k]+'): '+(r[3]<0?'− ':'')+wuRs(Math.abs(r[3])))));
     } else {
       out.push(money(W.cFixed, R.fixed));
       out.push(money(W.cEnergy(a.totalUnits, ratesPrinted), R.energy));
@@ -191,7 +197,7 @@ function writeup(a, lang){
       if(R.ccb) out.push(money('CCB adjustment', R.ccb));
       if(R.rebates) out.push(money('Rebates & charges', R.rebates));
       if(R.subsidy) out.push(money('Government subsidy', R.subsidy));
-    } else if(b.engine!=='rj'){
+    } else if(b.engine!=='rj' && b.engine!=='up'){
       out.push(money(W.cWheel(a.totalUnits), R.wheeling));
       out.push(money(W.cFuel, R.fuel));
       out.push(money(W.cDuty, R.duty));
@@ -201,8 +207,10 @@ function writeup(a, lang){
        and a total reads as though it were being added. */
     const arr=b.charges.arrears;
     if(Math.abs(arr)>1){
-      const isRounding=b.engine!=='rj' && Math.abs(arr)<=5;
-      out.push(bullet((isRounding?W.cRound:(arr>0?W.cArrearsDue:W.cArrearsCredit))+': '
+      const isRounding=b.engine!=='rj' && b.engine!=='up' && Math.abs(arr)<=5;
+      /* Kanpur prints this line, so it can be named. */
+      const upLab=b.engine==='up'?({en:['Arrears from earlier bills','Credit from earlier bills'],hi:['पिछले बिलों का बकाया','पिछले बिलों की जमा'],mr:['मागील देयकांची थकबाकी','मागील देयकांची जमा']})[L_][arr>0?0:1]:null;
+      out.push(bullet((upLab?upLab:isRounding?W.cRound:(arr>0?W.cArrearsDue:W.cArrearsCredit))+': '
         +(arr<0?'− ':'+ ')+wuRs(Math.abs(arr))));
     }
     out.push(credit ? bullet(W.cTotal+': '+creditText(b.payable)) : money(W.cTotal, b.payable));
@@ -213,7 +221,7 @@ function writeup(a, lang){
   if(t.dueDate && !credit){
     out.push(W.hPay);
     if(t.promptAmount!=null) out.push(bullet(W.pEarly(wuDate(t.promptDate), wuRs0(t.promptAmount), wuRs0(t.rebate))));
-    out.push(bullet(W.pDue(wuDate(t.dueDate), wuRs0(b.payable))));
+    out.push(bullet(sameDay ? W.pAfter(wuDate(t.dueDate), wuRs0(b.payable)) : W.pDue(wuDate(t.dueDate), wuRs0(b.payable))));
     if(t.afterDue!=null) out.push(bullet(W.pLate(wuDate(t.dueDate), wuRs0(t.afterDue), wuRs0(t.lateFee))));
     out.push('');
   }
@@ -235,7 +243,7 @@ function writeup(a, lang){
 
   /* The headline reason, plus any second reason that is a real cost
      driver — not the standing notes that appear on every bill. */
-  const reasons=a.dx.filter(d=>d.id!=='CHARGE_FLOOR' && d.id!=='RJ_CHARGE_FLOOR').slice(0,2);
+  const reasons=a.dx.filter(d=>d.id!=='CHARGE_FLOOR' && d.id!=='RJ_CHARGE_FLOOR' && d.id!=='UP_CHARGE_FLOOR').slice(0,b.engine==='up'?4:2);
   if(reasons.length){
     out.push(W.hWhy);
     /* Each reason keeps its heading. Two explanations can quote

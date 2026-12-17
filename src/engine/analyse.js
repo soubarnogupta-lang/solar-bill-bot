@@ -46,6 +46,9 @@ function genProvider(b){
      Failing either, generation is treated as unavailable rather than
      believed. A wrong figure here would produce a confident, wrong
      explanation, which is worse than no explanation. */
+  /* With the export meter unread, generation cannot be split into home use
+     and grid, so a typed figure would claim all of it was used at home. */
+  if(b.engine==='up' && b.exportStalled) return {available:false, reason:'export-not-read'};
   if(b.genManual!=null){
     const g=Number(b.genManual);
     if(!(g>=0)) return {available:false, rejected:'not-a-number', given:b.genManual};
@@ -126,8 +129,9 @@ function analyse(b){
     a.yield=yieldOf(G.current,a.capacity,b.days);
     a.genPlausible=a.yield>0 && a.yield<=YIELD_MAX;
     if(a.genPlausible){
-      a.consumption=G.current+b.imp-b.exp;
-      a.selfUse=G.current-b.exp;
+      /* two decimals: 1200+1296.49-485.13 is 2011.3600000000001 */
+      a.consumption=Math.round((G.current+b.imp-b.exp)*100)/100;
+      a.selfUse=Math.round((G.current-b.exp)*100)/100;
     }
   }
 

@@ -21,6 +21,7 @@ const pvRs = v => v==null ? '—' : '₹'+v.toLocaleString('en-IN',{minimumFract
 const pvRs0 = v => v==null ? '—' : '₹'+Math.round(v).toLocaleString('en-IN');
 
 const { rjChargeRows } = require('../copy/rj.js');
+const { upChargeRows } = require('../copy/up.js');
 
 function provenance(a){
   /* Who issued this bill. These notes tell the customer where to go to
@@ -42,7 +43,10 @@ function provenance(a){
   /* An implausible generation figure is still genuinely printed on the
      bill, so it belongs in this bucket — but listing it unqualified next
      to a note saying it can't be used reads as a contradiction. */
-  if(a.gen.available) B(a.genPlausible?'Units your solar generated':'Units your solar generated (not usable — see below)',
+  /* A typed figure is not printed on the bill. Uttar Pradesh only: MP's
+     existing output is unchanged. */
+  const typedUP = b.engine==='up' && a.gen.source==='manual';
+  if(a.gen.available && !typedUP) B(a.genPlausible?'Units your solar generated':'Units your solar generated (not usable — see below)',
     a.genPlausible?'सोलर से बनी यूनिट':'सोलर से बनी यूनिट (इस्तेमाल लायक नहीं — नीचे देखें)',
     a.genPlausible?'सौर संचाने तयार केलेली युनिट':'सौर संचाने तयार केलेली युनिट (वापरण्यायोग्य नाही — खाली पाहा)',pvNum(b.gen));
   B('Billing period (days)','बिलिंग अवधि (दिन)','देयक कालावधी (दिवस)',String(b.days));
@@ -53,10 +57,12 @@ function provenance(a){
   B('Amount payable','देय राशि','देय रक्कम',pvRs0(b.payable));
   if(t.dueDate) B('Due date','देय तारीख़','देय तारीख',t.dueDate.replace(/-/g,'/'));
   if(t.afterDue!=null) B('Payable after the due date','देय तारीख़ के बाद देय','देय तारखेनंतरची रक्कम',pvRs0(t.afterDue));
-  if(t.promptAmount!=null) B('Payable if paid early','जल्दी भरने पर देय','लवकर भरल्यास देय',pvRs0(t.promptAmount));
+  if(t.promptAmount!=null && b.engine==='up') B('Payable if paid by the due date','देय तारीख़ तक भरने पर देय','देय तारखेपर्यंत भरल्यास देय',pvRs0(t.promptAmount));
+  else if(t.promptAmount!=null) B('Payable if paid early','जल्दी भरने पर देय','लवकर भरल्यास देय',pvRs0(t.promptAmount));
   if(a.pay && a.pay.available)
     B('Last payment recorded','आख़िरी दर्ज भुगतान','शेवटचा नोंदलेला भरणा',
       pvRs0(a.pay.last.amount)+' · '+a.pay.last.date.replace(/-/g,'/'));
+  if(b.engine==='up' && b.peakKw!=null) B('Highest load recorded','दर्ज सबसे ऊँचा लोड','नोंदलेला कमाल भार',b.peakKw.toFixed(2)+' kW');
   if(b.slabs) B('Energy rates per slab','हर स्लैब का एनर्जी रेट','प्रत्येक टप्प्याचा वीज दर',b.slabs.map(s=>s[1]).join(' / '));
   if(b.facTable) B('Fuel adjustment rates','इंधन समायोजन दरें','इंधन समायोजन दर',b.facTable.map(s=>s[1]).join(' / '));
 
@@ -67,7 +73,9 @@ function provenance(a){
     O('What your home used in total','आपके घर की कुल खपत','तुमच्या घराचा एकूण वापर',pvNum(a.consumption),
       'generation − export + import','जनरेशन − एक्सपोर्ट + इम्पोर्ट','जनरेशन − एक्सपोर्ट + इम्पोर्ट');
   }
-  O('Units you were billed for','जिन यूनिट का बिल बना','ज्या युनिटचे देयक लागले',pvNum(a.totalUnits),
+  if(b.engine==='up') O('Units you were billed for','जिन यूनिट का बिल बना','ज्या युनिटचे देयक लागले',pvNum(a.totalUnits),
+    'import − export, in whole units','इम्पोर्ट − एक्सपोर्ट, पूरी यूनिट में','इम्पोर्ट − एक्सपोर्ट, पूर्ण युनिटमध्ये');
+  else O('Units you were billed for','जिन यूनिट का बिल बना','ज्या युनिटचे देयक लागले',pvNum(a.totalUnits),
     'import − export adjusted against it','इम्पोर्ट − उसमें समायोजित एक्सपोर्ट','इम्पोर्ट − त्यात समायोजित एक्सपोर्ट');
   /* The provenance table exists to let anyone re-derive every figure, so
      it must state the derivation this bill actually used. MP has no
@@ -77,6 +85,9 @@ function provenance(a){
     /* only rows with a derivation: figures simply printed are not ours */
     rjChargeRows(a).filter(r=>!/^(as printed|line \d+)$/.test(r[4])).forEach(r=>O(r[0],r[1],r[2],pvRs(Math.abs(r[3])),r[4],r[5],r[6]));
     O("This cycle's charge",'इस चक्र का चार्ज','या चक्राचा आकार',pvRs(R.total),'line 18 − line 20 − line 21','लाइन 18 − लाइन 20 − लाइन 21','ओळ 18 − ओळ 20 − ओळ 21');
+  } else if(b.engine==='up'){
+    upChargeRows(a).filter(r=>!/^(as printed|Table 3)$/.test(r[4])).forEach(r=>O(r[0],r[1],r[2],(r[3]<0?'− ':'')+pvRs(Math.abs(r[3])),r[4],r[5],r[6]));
+    O("This cycle's charge",'इस चक्र का चार्ज','या चक्राचा आकार',pvRs(R.total),'all the charge lines added up','सभी शुल्क जोड़कर','सर्व आकारांची बेरीज');
   } else if(b.engine==='mp'){
     O('Fuel & power purchase surcharge','ईंधन एवं पावर परचेज़ अधिभार','इंधन व वीज खरेदी अधिभार',pvRs(R.fppas),
       'as printed on the bill','बिल पर छपा हुआ','देयकावर छापलेले');
@@ -88,13 +99,16 @@ function provenance(a){
   }
   if(t.lateFee!=null) O('Late payment charge','विलंब शुल्क','विलंब आकार',pvRs0(t.lateFee),
     'payable after due date − amount payable','देय तारीख़ के बाद − देय राशि','देय तारखेनंतरची रक्कम − देय रक्कम');
-  if(t.rebate!=null) O('Early-payment saving','जल्दी भरने पर बचत','लवकर भरल्याने बचत',pvRs0(t.rebate),
+  if(t.rebate!=null && b.engine==='up') B('Due-date rebate','समय पर भुगतान की छूट','वेळेवर भरण्याची सवलत',pvRs(t.rebate));
+  else if(t.rebate!=null) O('Early-payment saving','जल्दी भरने पर बचत','लवकर भरल्याने बचत',pvRs0(t.rebate),
     'amount payable − early-payment amount','देय राशि − जल्दी भरने की राशि','देय रक्कम − लवकर भरण्याची रक्कम');
   if(a.pay && a.pay.available && a.pay.monthsSince!=null)
     O('Time since last payment','आख़िरी भुगतान को कितना समय','शेवटच्या भरण्याला किती काळ',
       a.pay.monthsSince+(a.pay.monthsSince===1?' month':' months'),
       "bill date − last receipt date","बिल की तारीख़ − आख़िरी रसीद की तारीख़","देयकाची तारीख − शेवटच्या पावतीची तारीख");
-  if(b.charges && Math.abs(b.charges.arrears)>5)
+  if(b.engine==='up'){
+    if(b.charges.arrears) B(b.charges.arrears>0?'Arrears from earlier bills':'Credit from earlier bills',b.charges.arrears>0?'पिछले बिलों का बकाया':'पिछले बिलों की जमा',b.charges.arrears>0?'मागील देयकांची थकबाकी':'मागील देयकांची जमा',pvRs(Math.abs(b.charges.arrears)));
+  } else if(b.charges && Math.abs(b.charges.arrears)>5)
     O(b.charges.arrears>0?'Charges beyond this cycle':'Credit on the account',
       b.charges.arrears>0?'इस चक्र से अलग चार्ज':'खाते में जमा',
       b.charges.arrears>0?'या चक्राबाहेरील आकार':'खात्यावरील जमा',pvRs(Math.abs(b.charges.arrears)),
@@ -127,7 +141,12 @@ function provenance(a){
     V('This bill has no energy charge, so it does not show which slab rates apply to you at the moment.',
       'इस बिल में ऊर्जा शुल्क नहीं है, इसलिए इससे पता नहीं चलता कि अभी आप पर कौन-सी स्लैब दरें लागू हैं।',
       'या देयकात वीज आकार नाही, त्यामुळे सध्या तुम्हाला कोणते टप्पे-दर लागू आहेत हे यातून कळत नाही.');
-  else if(!b.slabs)
+  else if(b.engine==='up'){
+    if(b.closures && b.closures.slabTable===false)
+      V(`The slab amounts printed in Table 2 do not add up to the energy charge in Table 1. The energy charge matches the rates on other ${DN} bills, so we used it.`,
+        `टेबल 2 की स्लैब रकमें टेबल 1 के ऊर्जा शुल्क के बराबर नहीं हैं। ऊर्जा शुल्क दूसरे ${DN} बिलों की दरों से मेल खाता है, इसलिए हमने वही लिया।`,
+        `टेबल 2 मधील टप्प्यांच्या रकमा टेबल 1 मधील वीज आकाराएवढ्या होत नाहीत. वीज आकार इतर ${DN} देयकांतील दरांशी जुळतो, म्हणून आम्ही तोच घेतला.`);
+  } else if(!b.slabs)
     V('The energy rate row could not be read on this bill, so standard MSEDCL residential rates were assumed.',
       'इस बिल पर एनर्जी रेट की लाइन नहीं पढ़ी जा सकी, इसलिए MSEDCL के सामान्य घरेलू रेट मान लिए गए।',
       'या देयकावरील वीज दराची ओळ वाचता आली नाही, त्यामुळे MSEDCL चे नेहमीचे घरगुती दर गृहीत धरले आहेत.');
@@ -151,7 +170,7 @@ function provenance(a){
     V(`${pvNum(b.adjusted)} units on this bill are for earlier periods, charged in one cycle — the period they belong to needs confirming with ${DN}.`,
       `इस बिल की ${pvNum(b.adjusted)} यूनिट पुराने महीनों की हैं और एक ही चक्र में लगी हैं — वे किस अवधि की हैं, ${DN} से पक्का कराना होगा।`,
       `या देयकावरील ${pvNum(b.adjusted)} युनिट मागील काळाची आहेत आणि एकाच चक्रात आकारली गेली आहेत — ती कोणत्या कालावधीची आहेत हे ${DN} कडून निश्चित करावे लागेल.`);
-  if(b.charges && Math.abs(b.charges.arrears)>=Math.max(50,R.total*0.08))
+  if(b.engine!=='up' && b.charges && Math.abs(b.charges.arrears)>=Math.max(50,R.total*0.08))
     V(`We can show the size of the ${b.charges.arrears>0?'amount':'credit'} beyond this cycle's charge exactly, but not what it is made up of — ${DN}'s account statement will show that.`,
       `इस चक्र के चार्ज से अलग ${b.charges.arrears>0?'रकम':'जमा'} कितनी है यह हम ठीक-ठीक बता सकते हैं, पर वह किस चीज़ की है यह नहीं — वह ${DN} के खाते के विवरण में मिलेगा।`,
       `या चक्राच्या आकाराबाहेरील ${b.charges.arrears>0?'रक्कम':'जमा'} किती आहे हे आम्ही नेमके सांगू शकतो, पण ती कशाची बनलेली आहे हे नाही — ते ${DN} च्या खाते उताऱ्यात दिसेल.`);
