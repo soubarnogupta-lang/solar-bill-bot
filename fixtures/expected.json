@@ -438,10 +438,33 @@
   "continuity": true
  },
  "_readme_mp": "Ground truth for the MP fixtures. Unlike the MSEDCL entries, delta is NOT always 0: 13 of 33 real MP bills fold an unitemised adjustment into the printed energy line, so each bill's delta is pinned individually and a change in it fails the fixture. The closures are the bill's OWN printed identities (A=energy+fppas+fixed, B=duty+CCB, E=the bill's stated formula, netBill, units, and the derived fixed charge) and must hold on every bill whether or not the energy line reconciles -- a mismatch there means the page was misread, not that the DISCOM adjusted something. Filenames are discom+month+units deliberately: fixture names reach git via this file, and the bills' own consumer numbers must not.",
- "mp/mp-cz-aug26-1209u.pdf": {
+ "mp/mp-cz-aug26-1169u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
   "month": "Aug 2026",
+  "days": 31,
+  "imp": 1169,
+  "exp": 0,
+  "totalUnits": 1169,
+  "payable": 19941,
+  "residual": 0,
+  "capacity": 5,
+  "carryForward": 0,
+  "delta": -0.16,
+  "slabScale": 1.033333,
+  "closures": {
+   "A": true,
+   "B": true,
+   "E": true,
+   "netBill": true,
+   "units": true,
+   "fixed": true
+  }
+ },
+ "mp/mp-cz-jul26-1209u.pdf": {
+  "engine": "mp",
+  "discomName": "MP Madhya Kshetra",
+  "month": "Jul 2026",
   "days": 14,
   "imp": 1228.78,
   "exp": 19.91,
@@ -461,10 +484,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-aug26-1496u.pdf": {
+ "mp/mp-cz-jul26-1496u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Aug 2026",
+  "month": "Jul 2026",
   "days": 31,
   "imp": 1855.8,
   "exp": 359.4,
@@ -484,10 +507,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-aug26-175u.pdf": {
+ "mp/mp-cz-jul26-175u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Aug 2026",
+  "month": "Jul 2026",
   "days": 31,
   "imp": 429.65,
   "exp": 254.93,
@@ -507,10 +530,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-aug26-307u.pdf": {
+ "mp/mp-cz-jul26-307u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Aug 2026",
+  "month": "Jul 2026",
   "days": 360,
   "imp": 3135.22,
   "exp": 2754.29,
@@ -530,10 +553,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-aug26-526u.pdf": {
+ "mp/mp-cz-jul26-526u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Aug 2026",
+  "month": "Jul 2026",
   "days": 31,
   "imp": 679.66,
   "exp": 154.03,
@@ -553,10 +576,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-aug26-617u.pdf": {
+ "mp/mp-cz-jul26-617u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Aug 2026",
+  "month": "Jul 2026",
   "days": 31,
   "imp": 865.23,
   "exp": 248.53,
@@ -576,10 +599,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-aug26-678u.pdf": {
+ "mp/mp-cz-jul26-678u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Aug 2026",
+  "month": "Jul 2026",
   "days": 31,
   "imp": 863.11,
   "exp": 185.03,
@@ -599,10 +622,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-dec26-138u.pdf": {
+ "mp/mp-cz-nov26-138u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Dec 2026",
+  "month": "Nov 2026",
   "days": 30,
   "imp": 412.14,
   "exp": 273.79,
@@ -622,10 +645,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-dec26-5227u.pdf": {
+ "mp/mp-cz-nov26-5227u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Dec 2026",
+  "month": "Nov 2026",
   "days": 23,
   "imp": 5414.24,
   "exp": 187.27,
@@ -645,10 +668,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-dec26-netexp276.pdf": {
+ "mp/mp-cz-nov26-netexp276.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Dec 2026",
+  "month": "Nov 2026",
   "days": 30,
   "imp": 218.68,
   "exp": 494.21,
@@ -668,10 +691,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-dec26-netexp324.pdf": {
+ "mp/mp-cz-nov26-netexp324.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Dec 2026",
+  "month": "Nov 2026",
   "days": 30,
   "imp": 167.66,
   "exp": 492.13,
@@ -691,10 +714,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-nov26-183u.pdf": {
+ "mp/mp-cz-oct26-183u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Nov 2026",
+  "month": "Oct 2026",
   "days": 31,
   "imp": 503.02,
   "exp": 320.31,
@@ -714,10 +737,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-nov26-372u.pdf": {
+ "mp/mp-cz-oct26-372u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Nov 2026",
+  "month": "Oct 2026",
   "days": 31,
   "imp": 560,
   "exp": 188,
@@ -737,10 +760,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-nov26-604u.pdf": {
+ "mp/mp-cz-oct26-604u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Nov 2026",
+  "month": "Oct 2026",
   "days": 31,
   "imp": 604,
   "exp": 0,
@@ -760,10 +783,10 @@
    "fixed": true
   }
  },
- "mp/mp-cz-oct26-564u.pdf": {
+ "mp/mp-cz-sep26-564u.pdf": {
   "engine": "mp",
   "discomName": "MP Madhya Kshetra",
-  "month": "Oct 2026",
+  "month": "Sep 2026",
   "days": 30,
   "imp": 564,
   "exp": 0,
@@ -774,29 +797,6 @@
   "carryForward": 0,
   "delta": -11.08,
   "slabScale": 1,
-  "closures": {
-   "A": true,
-   "B": true,
-   "E": true,
-   "netBill": true,
-   "units": true,
-   "fixed": true
-  }
- },
- "mp/mp-cz-sep26-1169u.pdf": {
-  "engine": "mp",
-  "discomName": "MP Madhya Kshetra",
-  "month": "Sep 2026",
-  "days": 31,
-  "imp": 1169,
-  "exp": 0,
-  "totalUnits": 1169,
-  "payable": 19941,
-  "residual": 0,
-  "capacity": 5,
-  "carryForward": 0,
-  "delta": -0.16,
-  "slabScale": 1.033333,
   "closures": {
    "A": true,
    "B": true,
@@ -942,144 +942,6 @@
  "mp/mp-reject-no-text.pdf": {
   "expectThrow": "NO_TEXT"
  },
- "mp/mp-wz-aug26-189u-2.pdf": {
-  "engine": "mp",
-  "discomName": "MP Paschim Kshetra",
-  "month": "Aug 2026",
-  "days": 31,
-  "imp": 397.25,
-  "exp": 207.79,
-  "totalUnits": 189.46,
-  "payable": 1998,
-  "residual": 0,
-  "capacity": 3,
-  "carryForward": 0,
-  "delta": 0.35,
-  "slabScale": 1,
-  "closures": {
-   "A": true,
-   "B": true,
-   "E": true,
-   "netBill": true,
-   "units": true,
-   "fixed": true
-  }
- },
- "mp/mp-wz-aug26-189u.pdf": {
-  "engine": "mp",
-  "discomName": "MP Paschim Kshetra",
-  "month": "Aug 2026",
-  "days": 31,
-  "imp": 397.25,
-  "exp": 207.79,
-  "totalUnits": 189.46,
-  "payable": 1998,
-  "residual": 0,
-  "capacity": 3,
-  "carryForward": 0,
-  "delta": 0.35,
-  "slabScale": 1,
-  "closures": {
-   "A": true,
-   "B": true,
-   "E": true,
-   "netBill": true,
-   "units": true,
-   "fixed": true
-  }
- },
- "mp/mp-wz-aug26-563u.pdf": {
-  "engine": "mp",
-  "discomName": "MP Paschim Kshetra",
-  "month": "Aug 2026",
-  "days": 31,
-  "imp": 757.61,
-  "exp": 195.04,
-  "totalUnits": 562.57,
-  "payable": 6932,
-  "residual": 0,
-  "capacity": 5,
-  "carryForward": 0,
-  "delta": -0.48,
-  "slabScale": 1,
-  "closures": {
-   "A": true,
-   "B": true,
-   "E": true,
-   "netBill": true,
-   "units": true,
-   "fixed": true
-  }
- },
- "mp/mp-wz-dec26-908u.pdf": {
-  "engine": "mp",
-  "discomName": "MP Paschim Kshetra",
-  "month": "Dec 2026",
-  "days": 29,
-  "imp": 1261,
-  "exp": 353,
-  "totalUnits": 908,
-  "payable": 9592,
-  "residual": 0,
-  "capacity": 3,
-  "carryForward": 0,
-  "delta": -20.41,
-  "slabScale": 1,
-  "closures": {
-   "A": true,
-   "B": true,
-   "E": true,
-   "netBill": true,
-   "units": true,
-   "fixed": true
-  }
- },
- "mp/mp-wz-dec26-netexp231.pdf": {
-  "engine": "mp",
-  "discomName": "MP Paschim Kshetra",
-  "month": "Dec 2026",
-  "days": 30,
-  "imp": 228.45,
-  "exp": 459.09,
-  "totalUnits": -230.64,
-  "payable": 442,
-  "residual": 0,
-  "capacity": 5,
-  "carryForward": 230.64,
-  "delta": 0.35,
-  "slabScale": 1,
-  "closures": {
-   "A": true,
-   "B": true,
-   "E": true,
-   "netBill": true,
-   "units": true,
-   "fixed": true
-  }
- },
- "mp/mp-wz-dec26-netexp65.pdf": {
-  "engine": "mp",
-  "discomName": "MP Paschim Kshetra",
-  "month": "Dec 2026",
-  "days": 18,
-  "imp": 248.39,
-  "exp": 313.26,
-  "totalUnits": -64.87,
-  "payable": 493,
-  "residual": 0,
-  "capacity": 3.24,
-  "carryForward": 64.87,
-  "delta": -0.42,
-  "slabScale": 1,
-  "closures": {
-   "A": true,
-   "B": true,
-   "E": true,
-   "netBill": true,
-   "units": true,
-   "fixed": true
-  }
- },
  "mp/mp-wz-jul26-124u.pdf": {
   "engine": "mp",
   "discomName": "MP Paschim Kshetra",
@@ -1103,10 +965,79 @@
    "fixed": true
   }
  },
- "mp/mp-wz-jul26-287u.pdf": {
+ "mp/mp-wz-jul26-189u-2.pdf": {
   "engine": "mp",
   "discomName": "MP Paschim Kshetra",
   "month": "Jul 2026",
+  "days": 31,
+  "imp": 397.25,
+  "exp": 207.79,
+  "totalUnits": 189.46,
+  "payable": 1998,
+  "residual": 0,
+  "capacity": 3,
+  "carryForward": 0,
+  "delta": 0.35,
+  "slabScale": 1,
+  "closures": {
+   "A": true,
+   "B": true,
+   "E": true,
+   "netBill": true,
+   "units": true,
+   "fixed": true
+  }
+ },
+ "mp/mp-wz-jul26-189u.pdf": {
+  "engine": "mp",
+  "discomName": "MP Paschim Kshetra",
+  "month": "Jul 2026",
+  "days": 31,
+  "imp": 397.25,
+  "exp": 207.79,
+  "totalUnits": 189.46,
+  "payable": 1998,
+  "residual": 0,
+  "capacity": 3,
+  "carryForward": 0,
+  "delta": 0.35,
+  "slabScale": 1,
+  "closures": {
+   "A": true,
+   "B": true,
+   "E": true,
+   "netBill": true,
+   "units": true,
+   "fixed": true
+  }
+ },
+ "mp/mp-wz-jul26-563u.pdf": {
+  "engine": "mp",
+  "discomName": "MP Paschim Kshetra",
+  "month": "Jul 2026",
+  "days": 31,
+  "imp": 757.61,
+  "exp": 195.04,
+  "totalUnits": 562.57,
+  "payable": 6932,
+  "residual": 0,
+  "capacity": 5,
+  "carryForward": 0,
+  "delta": -0.48,
+  "slabScale": 1,
+  "closures": {
+   "A": true,
+   "B": true,
+   "E": true,
+   "netBill": true,
+   "units": true,
+   "fixed": true
+  }
+ },
+ "mp/mp-wz-jun26-287u.pdf": {
+  "engine": "mp",
+  "discomName": "MP Paschim Kshetra",
+  "month": "Jun 2026",
   "days": 30,
   "imp": 594.59,
   "exp": 307.39,
@@ -1126,66 +1057,20 @@
    "fixed": true
   }
  },
- "mp/mp-wz-nov26-159u.pdf": {
+ "mp/mp-wz-nov26-908u.pdf": {
   "engine": "mp",
   "discomName": "MP Paschim Kshetra",
   "month": "Nov 2026",
-  "days": 32,
-  "imp": 323,
-  "exp": 164,
-  "totalUnits": 159,
-  "payable": 5147,
+  "days": 29,
+  "imp": 1261,
+  "exp": 353,
+  "totalUnits": 908,
+  "payable": 9592,
   "residual": 0,
   "capacity": 3,
   "carryForward": 0,
-  "delta": 0.18,
-  "slabScale": 1.066667,
-  "closures": {
-   "A": true,
-   "B": true,
-   "E": true,
-   "netBill": true,
-   "units": true,
-   "fixed": false
-  }
- },
- "mp/mp-wz-nov26-45u.pdf": {
-  "engine": "mp",
-  "discomName": "MP Paschim Kshetra",
-  "month": "Nov 2026",
-  "days": 31,
-  "imp": 418.09,
-  "exp": 372.76,
-  "totalUnits": 45.33,
-  "payable": 1034,
-  "residual": 0,
-  "capacity": 3,
-  "carryForward": 0,
-  "delta": 0.19,
+  "delta": -20.41,
   "slabScale": 1,
-  "closures": {
-   "A": true,
-   "B": true,
-   "E": true,
-   "netBill": true,
-   "units": true,
-   "fixed": true
-  }
- },
- "mp/mp-wz-nov26-593u.pdf": {
-  "engine": "mp",
-  "discomName": "MP Paschim Kshetra",
-  "month": "Nov 2026",
-  "days": 31,
-  "imp": 593,
-  "exp": 0,
-  "totalUnits": 593,
-  "payable": 5795,
-  "residual": 0,
-  "capacity": 3,
-  "carryForward": 0,
-  "delta": 0.08,
-  "slabScale": 1.033333,
   "closures": {
    "A": true,
    "B": true,
@@ -1209,6 +1094,121 @@
   "carryForward": 127.36,
   "delta": 0,
   "slabScale": 1,
+  "closures": {
+   "A": true,
+   "B": true,
+   "E": true,
+   "netBill": true,
+   "units": true,
+   "fixed": true
+  }
+ },
+ "mp/mp-wz-nov26-netexp231.pdf": {
+  "engine": "mp",
+  "discomName": "MP Paschim Kshetra",
+  "month": "Nov 2026",
+  "days": 30,
+  "imp": 228.45,
+  "exp": 459.09,
+  "totalUnits": -230.64,
+  "payable": 442,
+  "residual": 0,
+  "capacity": 5,
+  "carryForward": 230.64,
+  "delta": 0.35,
+  "slabScale": 1,
+  "closures": {
+   "A": true,
+   "B": true,
+   "E": true,
+   "netBill": true,
+   "units": true,
+   "fixed": true
+  }
+ },
+ "mp/mp-wz-nov26-netexp65.pdf": {
+  "engine": "mp",
+  "discomName": "MP Paschim Kshetra",
+  "month": "Nov 2026",
+  "days": 18,
+  "imp": 248.39,
+  "exp": 313.26,
+  "totalUnits": -64.87,
+  "payable": 493,
+  "residual": 0,
+  "capacity": 3.24,
+  "carryForward": 64.87,
+  "delta": -0.42,
+  "slabScale": 1,
+  "closures": {
+   "A": true,
+   "B": true,
+   "E": true,
+   "netBill": true,
+   "units": true,
+   "fixed": true
+  }
+ },
+ "mp/mp-wz-oct26-159u.pdf": {
+  "engine": "mp",
+  "discomName": "MP Paschim Kshetra",
+  "month": "Oct 2026",
+  "days": 32,
+  "imp": 323,
+  "exp": 164,
+  "totalUnits": 159,
+  "payable": 5147,
+  "residual": 0,
+  "capacity": 3,
+  "carryForward": 0,
+  "delta": 0.18,
+  "slabScale": 1.066667,
+  "closures": {
+   "A": true,
+   "B": true,
+   "E": true,
+   "netBill": true,
+   "units": true,
+   "fixed": false
+  }
+ },
+ "mp/mp-wz-oct26-45u.pdf": {
+  "engine": "mp",
+  "discomName": "MP Paschim Kshetra",
+  "month": "Oct 2026",
+  "days": 31,
+  "imp": 418.09,
+  "exp": 372.76,
+  "totalUnits": 45.33,
+  "payable": 1034,
+  "residual": 0,
+  "capacity": 3,
+  "carryForward": 0,
+  "delta": 0.19,
+  "slabScale": 1,
+  "closures": {
+   "A": true,
+   "B": true,
+   "E": true,
+   "netBill": true,
+   "units": true,
+   "fixed": true
+  }
+ },
+ "mp/mp-wz-oct26-593u.pdf": {
+  "engine": "mp",
+  "discomName": "MP Paschim Kshetra",
+  "month": "Oct 2026",
+  "days": 31,
+  "imp": 593,
+  "exp": 0,
+  "totalUnits": 593,
+  "payable": 5795,
+  "residual": 0,
+  "capacity": 3,
+  "carryForward": 0,
+  "delta": 0.08,
+  "slabScale": 1.033333,
   "closures": {
    "A": true,
    "B": true,

@@ -898,3 +898,41 @@ test('ends the generation window the day before the closing reading', () => {
     assert.equal(span, b.days, 'the dates shown must span exactly `days`');
   }
 });
+
+/* MP's printed BILL MONTH is the month the bill was RAISED, not the
+   month that was consumed: a bill read on the 1st covers the whole of
+   the previous month while naming this one. It is not even self
+   consistent -- two real Paschim bills read on 01/12/2026, both
+   covering 1-30 November, print DEC-2026 and NOV-2026. So the cycle is
+   named from its dates, matching MSEDCL, which already names the month
+   it consumed. */
+test('names a cycle after the month it consumed, not the month billed', () => {
+  /* The default synthetic bill already is the reported case: it prints
+     BILL MONTH AUG-2026 while its readings cover 1-31 July. */
+  const b = parseMP(mpBill());
+  assert.equal(b.terms.periodFrom, '01-07-2026');
+  assert.equal(b.terms.periodTo, '31-07-2026');
+  assert.equal(b.month, 'Jul 2026', 'a 1-31 July bill is a July bill, not August');
+
+  /* The history column has to move with it. Left alone it would have
+     read "Jul" beside a current column also reading "Jul" -- which is
+     worse than the original off-by-one, not better. */
+  assert.ok(b.hist.length > 1);
+  assert.equal(b.hist[0].m, '2026-06', 'the previous column is June');
+  assert.notEqual(b.hist[0].m, '2026-07');
+
+  /* history still runs newest first, one month apart */
+  for (let i = 1; i < b.hist.length; i++) {
+    assert.ok(b.hist[i].m < b.hist[i - 1].m, 'history runs newest first');
+  }
+
+  /* majority of days, not the month the period ends in: 4 July to
+     4 August is 28 days of July against 4 of August */
+  const { dominantMonth } = require('../src/parsers/mp.js');
+  assert.deepStrictEqual(dominantMonth(new Date(2026, 6, 4), new Date(2026, 7, 4)), { y: 2026, mo: 6 });
+  /* a clean month is unambiguous */
+  assert.deepStrictEqual(dominantMonth(new Date(2026, 10, 1), new Date(2026, 10, 30)), { y: 2026, mo: 10 });
+  /* and a period we cannot bound yields nothing rather than a guess */
+  assert.equal(dominantMonth(null, new Date(2026, 10, 30)), null);
+  assert.equal(dominantMonth(new Date(2026, 10, 30), new Date(2026, 10, 1)), null);
+});

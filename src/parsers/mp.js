@@ -178,6 +178,40 @@ function parseSlash(s) {
 const toDMY = d => d ? String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear() : null;
 const fromDMY = s => { const p = (s || '').split('-'); const d = new Date(+p[2], +p[1] - 1, +p[0]); return isNaN(d) ? null : d; };
 
+/* The month a billing period actually falls in, by day count.
+
+   MP's printed "BILL MONTH" cannot be used for this. It is the month
+   the bill was RAISED, not the month that was consumed, so a bill read
+   on the 1st covers the whole of the previous month while naming this
+   one -- which is how a November bill came to be headed "Dec". Worse,
+   it is not even consistent: two Paschim bills read on the same day
+   (01/12/2026), both covering 1-30 November, print DEC-2026 and
+   NOV-2026 respectively. A field that disagrees with itself on
+   identical bills cannot label anything.
+
+   MSEDCL already names the consumed month -- a Nagpur bill read in
+   July is headed "Jun 2026" -- so deriving it here also makes the two
+   engines agree rather than inventing a third convention.
+
+   Majority of days rather than the month the period ends in: a cycle
+   running 4 July to 4 August is 28 days of July and 4 of August, and
+   calling it August would be worse than what we started with. Ties go
+   to the later month, which is what makes the 360-day catch-up bill
+   report the month it ends in rather than an arbitrary one. */
+function dominantMonth(from, to) {
+  if (!from || !to || to < from) return null;
+  let y = from.getFullYear(), mo = from.getMonth(), best = null, bestN = -1;
+  while (y < to.getFullYear() || (y === to.getFullYear() && mo <= to.getMonth())) {
+    const lo = new Date(y, mo, 1) < from ? from : new Date(y, mo, 1);
+    const hi = new Date(y, mo + 1, 0) > to ? to : new Date(y, mo + 1, 0);
+    const n = Math.round((hi - lo) / 864e5) + 1;
+    if (n > 0 && n >= bestN) { bestN = n; best = { y, mo }; }
+    mo++; if (mo > 11) { mo = 0; y++; }
+  }
+  return best;
+}
+const ymOf = b => b ? b.y + '-' + String(b.mo + 1).padStart(2, '0') : null;
+
 /* ============================================================ */
 function parseMP(items) {
   const diag = {};
@@ -232,7 +266,11 @@ function parseMP(items) {
      shapes. Emitting MP's full month names instead silently produced
      "undefined ly 2026" in the history grid, so MP follows the shared
      contract rather than its own. */
-  const month = MP_MONTHS[MON3[monM[1]]].slice(0, 3) + ' ' + monM[2];
+  /* Provisional: the printed BILL MONTH. Replaced below by the month
+     the period actually covers, once the reading dates are known. Kept
+     as the starting value so a bill whose dates we cannot read still
+     carries the DISCOM's own label rather than nothing. */
+  let month = MP_MONTHS[MON3[monM[1]]].slice(0, 3) + ' ' + monM[2];
 
   const nameRow = rowWith(P1, 'CONSUMER NAME', null, null);
   const name = nameRow ? textOf(P1[P1.indexOf(nameRow) + 1], null, 250).trim() : '';
@@ -474,6 +512,25 @@ function parseMP(items) {
       reading: mpToNum(m[3]), md: mpToNum(m[5]), pf: mpToNum(m[6]), date: toDMY(parseSlash(m[2]))
     });
   }
+  /* Relabel each past row by the period it actually covers, for the
+     same reason the current cycle is relabelled below. A row's period
+     runs from the PREVIOUS reading to the day before its own, so the
+     dates come from the row beneath it in the table (rows are newest
+     first). The oldest row has nothing beneath it, so it falls back to
+     the day before its own reading -- right for a monthly cycle, and
+     the only row where we cannot do better.
+
+     Both labels have to move together: relabelling just the current
+     cycle would have left this bill's "Dec" column reading "Nov" while
+     the column beside it still said "Nov" too. */
+  for (let i = 0; i < hist.length; i++) {
+    const own = fromDMY(hist[i].date);
+    if (!own) continue;
+    const end = new Date(own.getFullYear(), own.getMonth(), own.getDate() - 1);
+    const start = (i + 1 < hist.length && fromDMY(hist[i + 1].date)) || end;
+    const ym = ymOf(dominantMonth(start, end));
+    if (ym) hist[i].m = ym;
+  }
 
   /* Billing period. Naively this is "back to the previous bill's date",
      but MP does the same thing MSEDCL does: a month with no meter reading
@@ -517,6 +574,14 @@ function parseMP(items) {
   const periodTo = readDate
     ? toDMY(new Date(readDate.getFullYear(), readDate.getMonth(), readDate.getDate() - 1))
     : null;
+  /* Now the dates are known, name the cycle after the month it
+     consumed rather than the month the bill was raised. See
+     dominantMonth. This is what stops a 1-30 November bill being
+     headed "Dec", and it keeps MP consistent with MSEDCL. */
+  const domMonth = dominantMonth(
+    periodStart && periodStart.date ? fromDMY(periodStart.date) : null,
+    periodTo ? fromDMY(periodTo) : null);
+  if (domMonth) month = MP_MONTHS[domMonth.mo].slice(0, 3) + ' ' + domMonth.y;
   const continuity = unread.length === 0;
   diag.days = days; diag.unreadMonths = unread.map(h => h.m);
 
@@ -594,4 +659,4 @@ function parseMP(items) {
   return bill;
 }
 
-module.exports = { parseMP, detectDiscom, DISCOMS, MONTHS_EN: MP_MONTHS, columnEdges, cellAt, printedFormula, evalFormula, sectionLetters };
+module.exports = { parseMP, dominantMonth, detectDiscom, DISCOMS, MONTHS_EN: MP_MONTHS, columnEdges, cellAt, printedFormula, evalFormula, sectionLetters };
