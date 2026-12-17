@@ -530,6 +530,9 @@ function parseMP(items) {
     const start = (i + 1 < hist.length && fromDMY(hist[i + 1].date)) || end;
     const ym = ymOf(dominantMonth(start, end));
     if (ym) hist[i].m = ym;
+    /* keep the dates too: the comparison table shows the period rather
+       than leaning on the label */
+    hist[i].from = toDMY(start); hist[i].to = toDMY(end);
   }
 
   /* Billing period. Naively this is "back to the previous bill's date",

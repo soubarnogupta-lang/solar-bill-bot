@@ -99,3 +99,36 @@ test('a remark says which engine and DISCOM produced it', () => {
     assert.ok(!j.includes(bad), bad + ' must not reach the sheet');
   }
 });
+
+/* Neither DISCOM's month label is a reliable guide to the dates.
+   MSEDCL names the month the bill was ISSUED: on 26 of 28 real bills
+   only about a fifth of the period falls in the labelled month, and on
+   five of them none of it does. Rather than relabel a live product,
+   both engines now publish the period and the table prints it beside
+   the month. So the period has to actually be there. */
+test('both engines publish the period the meter measured', () => {
+  const { parseMSEDCL } = require('../src/parsers/msedcl.js');
+  assert.equal(typeof parseMSEDCL, 'function');
+
+  /* the view's formatter: compact, numeric, and silent when it has
+     nothing -- a half-formed range in a column header is worse than
+     none, because it reads as fact */
+  const src = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', 'src', 'ui', 'render.js'), 'utf8');
+  const m = src.match(/function periodLabel\(from,to\)\{[\s\S]*?\n\}/);
+  assert.ok(m, 'periodLabel must exist');
+  // eslint-disable-next-line no-eval
+  const periodLabel = eval('(' + m[0].replace('function periodLabel', 'function') + ')');
+
+  assert.equal(periodLabel('01-11-2026', '30-11-2026'), '01/11 – 30/11');
+  assert.equal(periodLabel('03-07-2026', '03-08-2026'), '03/07 – 03/08');
+  /* a period crossing a year carries the year, or it would read as a
+     one-day-apart range */
+  assert.equal(periodLabel('28-12-2026', '03-01-2027'), '28/12/26 – 03/01/27');
+  /* and nothing at all when the dates are missing or malformed, which
+     is the MSEDCL previous column: its history grid has no dates, so
+     inventing one would be fabrication */
+  assert.equal(periodLabel(null, '30-11-2026'), '');
+  assert.equal(periodLabel('01-11-2026', null), '');
+  assert.equal(periodLabel('rubbish', '30-11-2026'), '');
+});

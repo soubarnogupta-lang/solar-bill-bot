@@ -207,6 +207,8 @@ function parseDates(text){
   return out;
 }
 /* the current/previous reading dates are the pair ~30×billPeriod days apart */
+const dmyOf = d => d ? String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear() : null;
+
 function readingDates(dates,bp){
   let best=null;
   for(const a of dates) for(const b of dates){
@@ -541,6 +543,16 @@ function parseMSEDCL(items){
   const terms={
     dueDate: box?box.dueDate:null,
     billDate: box?box.billDate:null,
+    /* The period the meter actually measured, so the UI can show it
+       instead of relying on the month label. MSEDCL's label is the
+       ISSUE month -- see the comment where `month` is derived -- and on
+       26 of 28 real bills only about a fifth of the period falls in it,
+       on five of them none at all. The label is left alone because
+       agents have used it since launch; the dates below are what make
+       it unambiguous. A reading is an instant, so the period ends the
+       day before the closing one. */
+    periodFrom: rd ? dmyOf(rd.prev) : null,
+    periodTo: rd ? dmyOf(new Date(rd.curr.getFullYear(), rd.curr.getMonth(), rd.curr.getDate() - 1)) : null,
     afterDue,
     lateFee: afterDue!==null ? Math.round((afterDue-payable)*100)/100 : null,
     promptDate: promptAmount!==null?prompt.promptDate:null,

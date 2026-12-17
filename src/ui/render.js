@@ -84,6 +84,26 @@ function gloss(a){
     `सौर ऊर्जेशिवाय हाच महिना सुमारे <b>${inr(would)}</b> चा पडला असता. ज्या <b>${u}</b> युनिटचे तुम्हाला देयक लागले तो वरील वापरापेक्षा वेगळा आकडा आहे — ${d} तुम्ही ग्रिडला पाठवलेली युनिट थेट तुम्ही घेतलेल्या युनिटमधून वजा करते.`)}</p>`;
 }
 
+/* "01/11 - 30/11" from two DD-MM-YYYY strings; the year is added only
+   when the period crosses one, to keep a table header short.
+
+   Deliberately numeric rather than "1-30 Nov": it needs no month names
+   in three languages, and it matches how both DISCOMs print dates on
+   the bill itself, so an agent can check it against the page.
+
+   This exists because the month label cannot be trusted on its own.
+   MSEDCL names the month the bill was ISSUED, and on 26 of 28 real
+   bills only about a fifth of the period falls in it -- on five, none
+   of it does. Rather than relabel a live product, the real dates are
+   shown beside the label and the reader can see for themselves. */
+function periodLabel(from,to){
+  if(!from||!to) return '';
+  const f=from.split('-'), t=to.split('-');
+  if(f.length!==3||t.length!==3) return '';
+  return f[2]===t[2] ? f[0]+'/'+f[1]+' – '+t[0]+'/'+t[1]
+                     : f[0]+'/'+f[1]+'/'+f[2].slice(2)+' – '+t[0]+'/'+t[1]+'/'+t[2].slice(2);
+}
+
 function renderChange(a){
   const b=a.bill,p=a.prev;
   if(!p){$('sec-chg').style.display='none';return} $('sec-chg').style.display='';
@@ -103,7 +123,15 @@ function renderChange(a){
            [P('Sent to grid','ग्रिड को भेजीं','ग्रिडला पाठवली'), b.exp, p.e],
            [P('Units billed','बिल की यूनिट','देयकाची युनिट'), a.totalUnits, pu]];
   const cRec=a.recon.total, pRec=pu>0?reconstruct({...b,totalUnits:pu}).total:null;
-  $('chg').innerHTML=`<table class="chg"><thead><tr><th>${P('Item','मद','तपशील')}</th><th>${mLabel(p.m,state.LANG)}</th><th>${monthYear(b.month,state.LANG).split(' ')[0]}</th><th>${P('Change','बदलाव','बदल')}</th></tr></thead><tbody>`
+  /* the period each column covers, where the bill gives us the dates.
+     MSEDCL's past months come from a units grid with no reading dates,
+     so the previous column simply carries none rather than an invented
+     one. */
+  const t_=b.terms||{};
+  const curSpan=periodLabel(t_.periodFrom,t_.periodTo);
+  const prevSpan=periodLabel(p.from,p.to);
+  const sub=x=>x?`<span class="span">${x}</span>`:'';
+  $('chg').innerHTML=`<table class="chg"><thead><tr><th>${P('Item','मद','तपशील')}</th><th>${mLabel(p.m,state.LANG)}${sub(prevSpan)}</th><th>${monthYear(b.month,state.LANG).split(' ')[0]}${sub(curSpan)}</th><th>${P('Change','बदलाव','बदल')}</th></tr></thead><tbody>`
    + R.map(r=>{const[t,c]=pc(r[1],r[2]);return `<tr><td>${r[0]}</td><td>${r[2]==null?'—':r[2].toLocaleString('en-IN')}</td><td>${r[1]==null?'—':r[1].toLocaleString('en-IN')}</td><td class="${c}">${t}</td></tr>`}).join('')
    + (pRec?`<tr class="strong"><td>${P('Energy bill','बिजली का चार्ज','वीज आकार')}</td><td>${inr(pRec)}</td><td>${inr(cRec)}</td><td class="${pc(cRec,pRec)[1]}">${pc(cRec,pRec)[0]}</td></tr>`:'')
    + `</tbody></table>`;
