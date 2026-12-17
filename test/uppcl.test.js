@@ -265,3 +265,8 @@ test('generation is not split into home use when the export meter was not read',
   assert.ok(ids(a).includes('UP_EXPORT_NOT_READ')); assert.equal(a.gen.available, false); assert.equal(a.selfUse, undefined);
   assert.ok(read({}, 900).genPlausible);
 });
+test('a repeated load penalty says the load can be raised online, a one-off does not', () => {
+  const hist = kw => [['APR-2026', kw, 400], ['MAR-2026', kw, 390]];
+  const often = dx(read({ peak: 6.5, hist: hist(6) }), 'UP_DEMAND_PENALTY'), once = dx(read({ peak: 6.5, hist: hist(3) }), 'UP_DEMAND_PENALTY');
+  for (const l of ['en', 'hi', 'mr']) { assert.match(often[l], /www\.uppcl\.org.*UPPCL Consumer App/); assert.doesNotMatch(once[l], /uppcl\.org/); }
+});
