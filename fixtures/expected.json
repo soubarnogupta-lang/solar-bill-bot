@@ -2490,7 +2490,7 @@
  "up/up-lk-may26-2168u.pdf": {
   "engine": "up",
   "discomName": "MVVNL",
-  "month": "May 2026",
+  "month": "Jun 2026",
   "days": 192,
   "imp": 3070,
   "exp": 902,
@@ -2531,5 +2531,91 @@
  },
  "up/up-lk-reject-old-layout.pdf": {
   "expectThrow": "UP_OLD_LAYOUT"
+ },
+ "up/up-lk-dec26-1069u.pdf": {
+  "engine": "up",
+  "discomName": "MVVNL",
+  "month": "Dec 2026",
+  "days": 202,
+  "imp": 3150,
+  "exp": 2081,
+  "totalUnits": 1069,
+  "kw": 3,
+  "billedKw": 2.87,
+  "peakKw": 2.87,
+  "fuelPct": -3.32,
+  "payable": 5957,
+  "current": 2945.59,
+  "arrears": 3011.51,
+  "penalty": 0,
+  "other": -5221.85,
+  "promptAmount": 5879,
+  "closures": {
+   "current": true,
+   "payable": true,
+   "units": true,
+   "energy": true,
+   "slabTable": false,
+   "demand": true,
+   "fixed": false,
+   "penalty": true,
+   "fuel": false,
+   "duty": true,
+   "other": true
+  },
+  "diagnoses": [
+   "ARREARS_DUE",
+   "LONG_PERIOD",
+   "UP_NET_UNITS",
+   "UP_OTHER_CHARGES",
+   "UP_SLAB_TABLE",
+   "UP_CHARGE_FLOOR"
+  ]
+ },
+ "up/up-lk-nov26-0u.pdf": {
+  "engine": "up",
+  "discomName": "MVVNL",
+  "month": "Nov 2026",
+  "days": 30,
+  "imp": 79.67,
+  "exp": 266.34,
+  "totalUnits": 0,
+  "kw": 3,
+  "billedKw": 2.25,
+  "peakKw": 1.15,
+  "fuelPct": -3.32,
+  "payable": -1590,
+  "current": 251.24,
+  "arrears": -1841.2,
+  "penalty": 0,
+  "other": 0,
+  "promptAmount": null,
+  "closures": {
+   "current": true,
+   "payable": true,
+   "units": true,
+   "energy": true,
+   "slabTable": null,
+   "demand": true,
+   "fixed": true,
+   "penalty": true,
+   "fuel": true,
+   "duty": true,
+   "other": true
+  },
+  "diagnoses": [
+   "UP_ACCOUNT_CREDIT",
+   "UP_NO_NET_UNITS",
+   "UP_CHARGE_FLOOR"
+  ]
+ },
+ "up/up-lk-reject-not-solar.pdf": {
+  "expectThrow": "UP_NOT_SOLAR"
+ },
+ "up/up-lk-reject-provisional.pdf": {
+  "expectThrow": "UP_NOT_METERED"
+ },
+ "up/up-pu-reject-sister.pdf": {
+  "expectThrow": "UP_SISTER_DISCOM"
  }
 }
