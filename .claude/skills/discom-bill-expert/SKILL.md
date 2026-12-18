@@ -140,8 +140,13 @@ Solved from 8 distinct KESCO bills (cycles Apr to Aug 2026); the 7 in the curren
 - A peak of 0.00 kW means it was not captured (192-day Lucknow bill). Treat it as unread.
 - If the export reading did not move, generation is not asked for: it cannot be split into home use and grid.
 - A Table 3 credit can exceed the cycle's charges while old arrears still leave money to pay.
-- One September bill's slab table contradicts its own energy charge. The charge is right.
+- One September bill's slab table contradicts its own energy charge. The charge is right. A 202-day Lucknow bill does the same.
+- One Lucknow net exporter (Nov 2026, 0 billed units, ₹1,590 in credit) rebuilds to ₹0.00; the closing surplus is opening plus export minus import.
+- Cycles over 45 days keep the bill's own month label, history moves back one month, and the comparison table shows no percentages. On both long bills the demand charge is billed kW × a whole number of months (6 for 192 days, 7 for 202). Whether that is days ÷ 30 rounded or month starts crossed is unknown, so the line is taken as printed.
+- A provisional bill (`Bill Basis: Provisional`) can leave Billed Demand blank. It is refused as `UP_NOT_METERED`, checked before the header.
+- The Drive folder named "PVVNL" held a Purvanchal (PuVVNL, `DIV404`) bill, without net metering. Check the company line, not the folder name.
+- Outside the Drive folder, two Paschimanchal bills (`DIV100`, `DIV110`, category `LMV1 PV`) and one Madhyanchal bill outside Lucknow (`DIV341`) rebuilt to ₹0.00 on this engine. They are not enabled: one or two bills each.
 
-Not proved: net exporters and banked units, bills under 131 units, the older prepaid layout (refused), commercial and non-solar rejections on real bills.
+Not proved: banked units carried across several months, bills under 131 units, the older prepaid layout (refused), commercial rejections on real bills, and any UP DISCOM beyond Kanpur and Lucknow.
 
 When testing, use `node:assert/strict`: in the loose module `deepEqual([0], [null])` passes, which hides an unread value shown as zero.

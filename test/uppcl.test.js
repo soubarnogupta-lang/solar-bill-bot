@@ -23,7 +23,7 @@ const f2 = v => v.toFixed(2);
 function bill(o = {}) {
   const v = { company: 'Kanpur Electricity Supply Company', div: '501999', category: 'LMV1 KE Residential', type: 'SMART POSTPAID', basis: 'Metered Unit',
     from: '01-MAY-2026', to: '31-MAY-2026', fromD: '01-05-2026', toD: '31-05-2026', month: 'MAY-2026', imp: 700, exp: 200, kw: 5, peak: 3, pct: 10,
-    other: {}, lpsc: 0, subsidy: 0, arrear: 0, prevLpsc: 0, rebate: 25.5, opening: 0, closing: 0, old: false, solar: true, meters: 1, offPayable: 0,
+    other: {}, lpsc: 0, subsidy: 0, arrear: 0, prevLpsc: 0, rebate: 25.5, opening: 0, closing: 0, old: false, solar: true, meters: 1, offPayable: 0, noDemand: false,
     slabUnits: null, slabNet: null, hist: [['APR-2026', 2.5, 400], ['MAR-2026', 2.4, 390]], paid: ['10-APR-2026', 1234], ...o };
   const net = Math.max(0, v.imp - v.exp - v.opening), units = upWholeUnits(net, v.fromD, v.toD).reduce((s, u) => s + u, 0);
   const energy = v.energy != null ? v.energy : energyOfUP(units, v.fromD, v.toD), billed = Math.max(v.peak, 0.75 * v.kw);
@@ -36,7 +36,7 @@ function bill(o = {}) {
   const I = [...words(1, 41, 166, v.company), at(1, 101, 124, '1234-567-890'), at(1, 101, 516, '(DIV' + v.div + ')'), at(1, 104, 51, 'Account'), at(1, 104, 81, 'No.'),
     at(1, 114, 122, 'T*S*'), at(1, 114, 154, 'P*R*O*'), at(1, 117, 33, '/'), at(1, 117, 37, 'Name'),
     ...words(1, 127, 352, 'Sanction Load'), at(1, 129, 446, v.kw), at(1, 129, 456, 'kW'),
-    ...words(1, 140, 352, 'Billed Demand'), at(1, 143, 446, f2(billed)), at(1, 143, 466, 'KW'),
+    ...words(1, 140, 352, 'Billed Demand'), ...(v.noDemand ? [] : [at(1, 143, 446, f2(billed)), at(1, 143, 466, 'KW')]),
     at(1, 156, 330, '/'), at(1, 156, 334, 'Category'), ...words(1, 158, 446, v.category),
     ...words(1, 199, 355, 'Connection Type'), ...words(1, 199, 446, v.type),
     ...words(1, 259, 257, 'Bill Duration'), at(1, 259, 324, ':'), at(1, 259, 328, v.from), at(1, 259, 375, 'To'), at(1, 259, 389, v.to),
@@ -109,6 +109,10 @@ test('a closing reading on the 1st names the month before it, and history moves 
   const b = read({ from: '01-MAY-2026', to: '01-JUN-2026', toD: '01-06-2026', month: 'JUN-2026', hist: [['MAY-2026', 2.5, 400]] }).bill;
   assert.equal(b.month, 'May 2026'); assert.equal(b.terms.periodTo, '31-05-2026'); assert.equal(b.hist[0].m, '2026-04');
 });
+test('a catch-up bill keeps its own month, and history still moves back one month', () => {
+  const b = read({ from: '14-MAY-2026', to: '02-DEC-2026', fromD: '14-05-2026', toD: '02-12-2026', month: 'DEC-2026', hist: [['FEB-2026', 3.06, 298]] }).bill;
+  assert.equal(b.days, 202); assert.equal(b.month, 'Dec 2026'); assert.equal(b.hist[0].m, '2026-01');
+});
 test('past export and generation are unread, not zero', () => {
   const a = read(), h = a.bill.hist[0];
   assert.equal(h.e, null); assert.equal(h.g, null); assert.deepEqual(a.zeroMonths, []);
@@ -132,6 +136,9 @@ test('each kind of bill we cannot read gets its own code', () => {
   assert.equal(code({ category: 'LMV2 Non Domestic' }), 'UP_NOT_DOMESTIC');
   assert.equal(code({ type: 'SMART PREPAID' }), 'UP_PREPAID');
   assert.equal(code({ basis: 'IDF' }), 'UP_NOT_METERED');
+  /* a real Lucknow provisional bill leaves Billed Demand blank: say provisional, not unreadable */
+  assert.equal(code({ basis: 'Provisional', noDemand: true }), 'UP_NOT_METERED');
+  assert.equal(code({ noDemand: true }), 'UP_NO_HEADER');
   assert.equal(code({ solar: false }), 'UP_NOT_SOLAR');
   assert.equal(code({ from: 'X' }), 'UP_NO_HEADER');
 });

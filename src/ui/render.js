@@ -120,8 +120,11 @@ function renderChange(a){
      recorded 1 unit of generation. Both figures are still shown side by
      side, so nothing is hidden — only the meaningless ratio is. */
   const PCT_MIN_BASE=10;
+  /* a UP catch-up bill covers many months; a ratio against one month is
+     not a change (a 202-day bill showed +957%) */
+  const span=b.engine==='up'&&b.days>45;
   const pc=(c,q)=>{
-    if(q==null||c==null||q<PCT_MIN_BASE) return['—','flat'];
+    if(span||q==null||c==null||q<PCT_MIN_BASE) return['—','flat'];
     const d=Math.round((c/q-1)*100);
     return[(d>0?'+':'')+d+'%',d>4?'up':d<-4?'down':'flat'];
   };

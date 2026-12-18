@@ -78,8 +78,9 @@ function parseUP(items, proved) {
   const bdem = /^[\d.]+/.exec(beside(/Billed Demand/, true) || ''), basis = (find(/Bill Basis (.+)$/) || [])[1] || null;
   const bdate = find(new RegExp('Bill Date ' + UP_DATE)), due = find(new RegExp('/ Due Date ' + UP_DATE));
   Object.assign(diag, { duration: dur && [dur[1], dur[2]], units: unit && unit[1], basis });
+  /* checked first: a provisional bill can leave Billed Demand blank */
+  if (basis && !/^Metered/i.test(basis)) throw { code: 'UP_NOT_METERED', diag };
   if (!dur || !unit || !mon || !load || !bdem || !basis) throw { code: 'UP_NO_HEADER', diag };
-  if (!/^Metered/i.test(basis)) throw { code: 'UP_NOT_METERED', diag };
   const periodFrom = upDMY(dur[1]), readDate = upDMY(dur[2]), days = upDays(periodFrom, readDate);
   if (!(days > 0)) throw { code: 'UP_NO_HEADER', diag };
 
@@ -161,14 +162,17 @@ function parseUP(items, proved) {
   }
   const ym = (y, m0) => { const k = y * 12 + m0; return Math.floor(k / 12) + '-' + String(k % 12 + 1).padStart(2, '0'); };
   /* The cycle is named for the month it consumed, as in the other states:
-     KESCO's AUG-2026 covers 1 to 31 July. History moves by the same
-     amount. A cycle too short to belong to one month keeps its own label. */
+     KESCO's AUG-2026 covers 1 to 31 July. A cycle too short or too long
+     to belong to one month keeps the bill's own label: a 202-day Lucknow
+     bill was otherwise named after October, one month in seven. History
+     moves with the label; behind a catch-up bill its rows are earlier
+     monthly bills, each issued the month after the one it consumed. */
   const issued = +mon[2] * 12 + UP_MON.indexOf(mon[1]), periodTo = upPrevDay(readDate);
-  const dm = days < 25 ? null : dominantMonth(upDate(periodFrom), upDate(periodTo)), named = dm ? dm.y * 12 + dm.mo : issued;
+  const dm = days < 25 || days > 45 ? null : dominantMonth(upDate(periodFrom), upDate(periodTo)), named = dm ? dm.y * 12 + dm.mo : issued;
   const hist = within(6).map(r => {
     const m = r.items.map(i => /^([A-Z]{3})-(\d{4})$/.exec(i.s)).find(Boolean), n = r.items.filter(i => i.x > 200 && upIsDec(i.s));
     /* gross import and peak demand; past export and generation are not printed */
-    return m && n.length === 2 ? { m: ym(+m[2], UP_MON.indexOf(m[1]) + named - issued), i: upNum(n[1].s), e: null, g: null, kw: upNum(n[0].s) } : null;
+    return m && n.length === 2 ? { m: ym(+m[2], UP_MON.indexOf(m[1]) + (days > 45 ? -1 : named - issued)), i: upNum(n[1].s), e: null, g: null, kw: upNum(n[0].s) } : null;
   }).filter(Boolean);
 
   /* ---------- assemble ---------- */
