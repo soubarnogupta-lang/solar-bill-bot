@@ -1,6 +1,7 @@
 const { parseMSEDCL } = require('./msedcl.js');
 const { parseMP, detectDiscom } = require('./mp.js');
 const { parseJVVNL, detectRajasthan } = require('./jvvnl.js');
+const { parseUP, detectUP } = require('./uppcl.js');
 
 /* ============================================================
    DISCOM REGISTRY — identify the issuer, hand off to its parser.
@@ -32,6 +33,12 @@ const PARSERS = [
     name: 'JVVNL',
     claims: text => detectRajasthan(text) != null,
     parse: parseJVVNL
+  },
+  {
+    /* Claims every Uttar Pradesh bill, for the same reason. */
+    name: 'UP',
+    claims: text => detectUP(text) != null,
+    parse: items => parseUP(items)
   }
 ];
 
@@ -54,7 +61,7 @@ function detectAndParse(items) {
     try { return p.parse(items); }
     catch (e) { errs.push(e); }
   }
-  const GENERIC = ['NOT_MSEDCL', 'NOT_MP', 'NOT_JVVNL'];
+  const GENERIC = ['NOT_MSEDCL', 'NOT_MP', 'NOT_JVVNL', 'NOT_UP'];
   const specific = errs.find(e => e && e.code && GENERIC.indexOf(e.code) < 0);
   throw specific || errs[errs.length - 1] || { code: 'NOT_MSEDCL', diag: {} };
 }

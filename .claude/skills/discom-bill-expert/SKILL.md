@@ -1,6 +1,6 @@
 ---
 name: discom-bill-expert
-description: How to add a new electricity DISCOM to Solar Bill Bot, or debug an existing one (MSEDCL Maharashtra, MPCZ/MPEZ/MPWZ Madhya Pradesh, JVVNL Jaipur). Covers which bills to collect, how to solve a tariff from printed bills, where each DISCOM plugs into the code, how to verify, and the mistakes already made. Use whenever a new state or DISCOM is mentioned (Ajmer, Jodhpur or any other), when new bill PDFs are supplied, when a bill gives a wrong, missing or confusing result, or when a bill will not reconcile.
+description: How to add a new electricity DISCOM to Solar Bill Bot, or debug an existing one (MSEDCL Maharashtra, MPCZ/MPEZ/MPWZ Madhya Pradesh, JVVNL Jaipur, KESCO Kanpur, MVVNL Lucknow). Covers which bills to collect, how to solve a tariff from printed bills, where each DISCOM plugs into the code, how to verify, and the mistakes already made. Use whenever a new state or DISCOM is mentioned (Ajmer, Jodhpur or any other), when new bill PDFs are supplied, when a bill gives a wrong, missing or confusing result, or when a bill will not reconcile.
 ---
 
 # DISCOM bill expert
@@ -63,7 +63,7 @@ Add `{name, claims, parse}` to `PARSERS` in `src/parsers/index.js`, then an entr
 Wording is not covered by that lookup. Some text branches still read "MP, otherwise MSEDCL", so check each one:
 
 ```
-grep -nE "isMP|isRJ|engine *={2,3} *'(mp|rj)'" -r src
+grep -nE "isMP|isRJ|isUP|engine *={2,3} *'(mp|rj|up)'" -r src
 ```
 
 | File | What a DISCOM needs there |
@@ -126,3 +126,22 @@ Solved from 21 readable bills, cycles Nov 2024 to Jul 2026. All 17 with an energ
 - Fixed charge and fuel surcharge are read, not modelled. Fuel appears even with zero net units.
 
 Not proved: Ajmer and Jodhpur (refused with `RJ_SISTER_DISCOM`), non-domestic and non-solar rejections on real bills, and any charged bill under 53 units.
+
+## What is known: Kanpur (KESCO) and Lucknow (MVVNL), Uttar Pradesh
+
+Solved from 8 distinct KESCO bills (cycles Apr to Aug 2026); the 7 in the current layout rebuild to ₹0.00. Lucknow shares the template, rates and engine: 10 distinct current-layout bills (cycles Apr to Jul 2026) also rebuild to ₹0.00.
+
+- The company name is sometimes a picture. KESCO is recognised by division codes starting `DIV501`, Lucknow by `DIV302` and `DIV372`, the only prefixes seen. MVVNL also serves other districts: those, and every other UP DISCOM, are refused with `UP_SISTER_DISCOM` until there are bills for them.
+- Generation is not printed. History is six months of gross import and peak kW, labelled by issue month.
+- Net energy rates: first 150 units ₹5.50, next 150 ₹6.00, rest ₹6.50. The bill prints a higher rate minus a "cross subsidy". Gross and subsidy both rose ₹0.50 on 11 Jul 2026, so a cycle across that date prints every slab twice and rounds units separately in each part.
+- Demand charge: ₹110 × billed kW, where billed kW is the higher of recorded peak and 75% of sanctioned load. Not prorated on the one 15-day bill. Penalty: ₹110 for each kW above sanctioned load.
+- FPPA is the printed percentage of energy + demand + penalty (+10% to −7.93% seen). Duty is 5% of all of those plus FPPA. On a cycle of several months the printed percentage does not reproduce FPPA.
+- The 1% due-date rebate can come back as arrears on the next bill and be cancelled in Table 3. That is not an unpaid bill.
+- A peak of 0.00 kW means it was not captured (192-day Lucknow bill). Treat it as unread.
+- If the export reading did not move, generation is not asked for: it cannot be split into home use and grid.
+- A Table 3 credit can exceed the cycle's charges while old arrears still leave money to pay.
+- One September bill's slab table contradicts its own energy charge. The charge is right.
+
+Not proved: net exporters and banked units, bills under 131 units, the older prepaid layout (refused), commercial and non-solar rejections on real bills.
+
+When testing, use `node:assert/strict`: in the loose module `deepEqual([0], [null])` passes, which hides an unread value shown as zero.

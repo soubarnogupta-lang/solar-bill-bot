@@ -157,7 +157,7 @@ async function handleFiles(list){
     const bill=parseFromItems(items);
     /* Only bills that genuinely print no generation are asked about; an
        MSEDCL bill carries its own figure and must never prompt. */
-    if(bill.gen==null && !engineOf(bill).printsGen){
+    if(bill.gen==null && !engineOf(bill).printsGen && !(bill.engine==='up' && bill.exportStalled)){
       const g=await askGeneration(bill);
       if(g!=null) bill.genManual=g;
       show('screen-proc'); resetProc();

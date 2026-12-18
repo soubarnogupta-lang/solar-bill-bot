@@ -10,7 +10,7 @@ const FAIL_COPY = require('../src/copy/fail.js');
    customer nothing and tells us nothing either — so the set of thrown
    codes and the set of copy keys are asserted against each other
    rather than kept in step by hand. */
-const SRC = ['parsers/mp.js', 'parsers/jvvnl.js', 'parsers/msedcl.js', 'parsers/index.js', 'parsers/extract.js', 'ui/app.js'];
+const SRC = ['parsers/mp.js', 'parsers/jvvnl.js', 'parsers/uppcl.js', 'parsers/msedcl.js', 'parsers/index.js', 'parsers/extract.js', 'ui/app.js'];
 /* DISCOM identifiers share the `code:` key shape but are not failures. */
 const NOT_FAILURES = new Set(['MPCZ', 'MPEZ', 'MPWZ']);
 

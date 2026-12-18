@@ -4,6 +4,7 @@ const { analyse } = require('../engine/analyse.js');
 const { marginalRate, YIELD_MAX, yieldOf, facOf, fixedOf } = require('../engine/tariff.js');
 const { engineOf } = require('../engine/engines.js');
 const { rjChargeRows, rjQuestions, RJ_GLOSSARY } = require('../copy/rj.js');
+const { upChargeRows, upQuestions, upGlossary } = require('../copy/up.js');
 /* Who actually issued this bill. MSEDCL is the fallback only because
    bills parsed before the MP work carry no discomName. */
 const DNAME=a=>(a&&a.bill&&a.bill.discomName)||'MSEDCL';
@@ -48,7 +49,7 @@ function render(){
           customers read a 100-unit generation figure and expect all 100
           to show as exported, so the row has to say where these units
           came from, not just where they went. */
-       ['🏠','=', l.selfUse, 'Self Consumption from Solar', a.gen.current-b.exp],
+       ['🏠','=', l.selfUse, 'Self Consumption from Solar', a.selfUse],
        ['↘️','+', l.took, 'Import', b.imp],
        ['🏠','=', l.used, '', a.consumption]]
     : [['↗️','', l.sent, 'Export', b.exp],
@@ -78,7 +79,9 @@ function gloss(a){
   /* Rebuild the counterfactual with the bill's OWN tariff. Running
      MSEDCL's reconstruct() on an MP bill quoted a rupee figure built
      from a wheeling charge and a 16% duty that MP does not levy. */
-  const ws=engineOf(b).withoutSolar(b,a.consumption), would=ws.total;
+  const ws=engineOf(b).withoutSolar(b,a.consumption);
+  if(!ws) return '';
+  const would=ws.total;
   const q=ws.atLeast?['at least','कम से कम','किमान']:['about','लगभग','सुमारे'];
   const u=a.totalUnits.toLocaleString('en-IN');
   const d=DNAME(a);
@@ -181,6 +184,10 @@ function renderLadder(a){
       `What one more net unit costs: the slab rate, plus ₹0.40 electricity duty${b.charges.urbanCess>0?' and ₹0.15 urban cess':''}. The fuel surcharge is left out because it does not simply follow this month's units.`,
       `एक और नेट यूनिट की क़ीमत: स्लैब दर, साथ में ₹0.40 विद्युत शुल्क${b.charges.urbanCess>0?' और ₹0.15 नगरीय उपकर':''}। फ्यूल सरचार्ज शामिल नहीं है, क्योंकि वह सीधे इस महीने की यूनिट से तय नहीं होता।`,
       `आणखी एका निव्वळ युनिटची किंमत: टप्पा-दर, त्यावर ₹0.40 वीज शुल्क${b.charges.urbanCess>0?' आणि ₹0.15 नागरी उपकर':''}. इंधन अधिभार यात नाही, कारण तो थेट या महिन्याच्या युनिटवरून ठरत नाही.`)
+     :E.key==='up'?P(
+      `What one more net unit costs: the slab rate, plus this bill's fuel adjustment and 5% duty. The demand charge is left out because it follows your highest load, not your units.`,
+      `एक और नेट यूनिट की क़ीमत: स्लैब दर, साथ में इस बिल का ईंधन समायोजन और 5% कर। डिमांड शुल्क शामिल नहीं है, क्योंकि वह यूनिट पर नहीं, सबसे ऊँचे लोड पर चलता है।`,
+      `आणखी एका निव्वळ युनिटची किंमत: टप्पा-दर, त्यावर या देयकातील इंधन समायोजन आणि 5% वीज शुल्क. मागणी आकार यात नाही, कारण तो युनिटवर नाही तर कमाल भारावर चालतो.`)
      :isMP?P(
       `All-in cost of one more unit taken from the grid — the slab rate, plus the fuel surcharge and duty at the shares your own bill shows, plus <b>₹2.00</b> of fixed charge. That last part surprises people: your fixed charge is not fixed. It rises ₹30 for every 15 units you import, so importing less lowers it too.`,
       `ग्रिड से ली गई एक और यूनिट की कुल लागत — स्लैब दर, साथ में आपके अपने बिल में दिख रहे अनुपात से फ्यूल सरचार्ज और ड्यूटी, और <b>₹2.00</b> फिक्स्ड चार्ज। आख़िरी बात चौंकाती है: आपका फिक्स्ड चार्ज फिक्स नहीं है। हर 15 यूनिट इम्पोर्ट पर यह ₹30 बढ़ता है, इसलिए इम्पोर्ट घटाने से यह भी घटता है।`,
@@ -207,7 +214,7 @@ function renderLedger(a,lines){
      not money carried over — label it for what it is rather than calling
      ₹3 an unpaid due (the diagnosis engine draws the same line). */
    + (has&&Math.abs(b.charges.arrears)>1?
-       (b.engine!=='rj' && Math.abs(b.charges.arrears)<=5
+       (b.engine!=='rj' && b.engine!=='up' && Math.abs(b.charges.arrears)<=5
          ? `<div class="rrow" style="margin-top:11px;border-top:1px solid #2C3B57;padding-top:9px"><span class="k">${P('Rounding','पूर्णांकन','पूर्णांक')}<em>${P('to the nearest ₹10','निकटतम ₹10','जवळच्या ₹१० वर')}</em></span><span>${inr2(b.charges.arrears)}</span></div>`
          : `<div class="rrow" style="margin-top:11px;border-top:1px solid #2C3B57;padding-top:9px"><span class="k">${P('Previous dues','पुराना बकाया','मागील थकबाकी')}<em>${b.charges.arrears>0?P('carried over','बकाया','पुढे आलेली'):P('credit','जमा','जमा')}</em></span><span>${inr2(b.charges.arrears)}</span></div>`)
         + `<div class="rrow tot"><span class="k">${P('Total payable','कुल देय','एकूण देय')}</span><span>${b.payable<0?payText(b.payable):inr2(b.payable)}</span></div>`
@@ -227,9 +234,9 @@ function renderRecon(a){
      second label here is Hindi rather than Marathi, because that is the
      language MP bills and MP customers actually use. Rows are omitted
      when zero so the visible lines always add up to the stated total. */
-  if(b.engine==='rj'){
+  if(b.engine==='rj' || b.engine==='up'){
     const k=state.LANG==='mr'?2:state.LANG==='hi'?1:0;
-    renderLedger(a,rjChargeRows(a).map(r=>[r[0],r[k||1],r[4+k],r[3]]));
+    renderLedger(a,(b.engine==='up'?upChargeRows:rjChargeRows)(a).map(r=>[r[0],r[k||1],r[4+k],r[3]]));
     return;
   }
   if(b.engine==='mp'){
@@ -279,7 +286,11 @@ function renderPay(a){
   let h='';
   if(t.promptAmount!=null)
     h+=row('early',`${l.payEarly} <b>${d(t.promptDate)}</b>`,t.promptAmount,`${l.paySave} ${inr2(t.rebate)}`);
-  h+=row('due',`${l.payDue} — ${l.payBy} <b>${d(t.dueDate)}</b>`,b.payable,'');
+  /* Kanpur's rebate runs to the due date, so the full amount is what is
+     owed after it, not by it. */
+  if(t.promptAmount!=null&&t.promptDate===t.dueDate)
+    h+=row('due',`${l.payLate} <b>${d(t.dueDate)}</b>`,b.payable,'');
+  else h+=row('due',`${l.payDue} — ${l.payBy} <b>${d(t.dueDate)}</b>`,b.payable,'');
   if(t.afterDue!=null)
     h+=row('late',`${l.payLate} <b>${d(t.dueDate)}</b>`,t.afterDue,`+${inr2(t.lateFee)} ${l.payExtra}`);
   $('pay').innerHTML=h+`<p class="hint">${l.payNote(DNAME(a))}</p>`;
@@ -297,7 +308,7 @@ function renderGlossary(a){
      glossaries. Showing a customer an explanation of a wheeling charge
      their bill does not have is worse than showing nothing. */
   const key=engineOf(a.bill).key;
-  const sub=key==='msedcl'?l.glossSub:l.glossSubMP, entries=key==='rj'?RJ_GLOSSARY[state.LANG]:key==='mp'?l.glossaryMP:l.glossary;
+  const sub=key==='msedcl'?l.glossSub:l.glossSubMP, entries=key==='up'?upGlossary(a,state.LANG):key==='rj'?RJ_GLOSSARY[state.LANG]:key==='mp'?l.glossaryMP:l.glossary;
   $('gloss').innerHTML=`<p class="gl-sub">${sub}</p>`
     + entries.map(([term,native,def])=>`<div class="glrow">
         <div class="glt">${term}${state.LANG==='en'&&native!==term?` <span class="gln">${native}</span>`:''}</div>
@@ -514,19 +525,20 @@ function exportRemarks(){
 }
 
 function renderHist(a){
-  const b=a.bill,H=[...b.hist].reverse();
+  const b=a.bill,H=[...b.hist].reverse(), onlyImp=b.engine==='up';
+  if(onlyImp) $('h-hist').textContent=P(`Grid import, last ${H.length} bills`,`पिछले ${H.length} बिलों में ग्रिड से ली गई यूनिट`,`मागील ${H.length} देयकांतील ग्रिड इम्पोर्ट`);
   const vis=g=>yieldOf(g,b.kw,30)>0&&yieldOf(g,b.kw,30)<=YIELD_MAX?g:0;
   const max=Math.max(...H.flatMap(h=>[h.i,h.e,vis(h.g)]),1);
   $('hist').innerHTML=`<div class="hgrid">`+H.map(h=>{
     const zero=a.zeroMonths.includes(h.m), g=vis(h.g);
     return `<div class="hcol${zero?' zero':''}"><div class="hbars">
       <i style="height:${h.i/max*96}px;background:var(--c-import)"></i>
-      <i style="height:${h.e/max*96}px;background:var(--c-export)"></i>
-      <i style="height:${g/max*96}px;background:var(--c-gen)"></i>
+${onlyImp?'':`      <i style="height:${h.e/max*96}px;background:var(--c-export)"></i>
+      <i style="height:${g/max*96}px;background:var(--c-gen)"></i>`}
     </div><div class="hm">${mLabel(h.m,state.LANG)}</div></div>`}).join('')+`</div>
    <div class="legend"><span><b style="background:var(--c-import)"></b>${P('Import','आयात','इम्पोर्ट')}</span>
-     <span><b style="background:var(--c-export)"></b>${P('Export','निर्यात','एक्सपोर्ट')}</span>
-     <span><b style="background:var(--c-gen)"></b>${P('Generation','जनरेशन','जनरेशन')}</span></div>`
+     ${onlyImp?'':`<span><b style="background:var(--c-export)"></b>${P('Export','निर्यात','एक्सपोर्ट')}</span>
+     <span><b style="background:var(--c-gen)"></b>${P('Generation','जनरेशन','जनरेशन')}</span>`}</div>`
    + (a.zeroMonths.length?`<p class="hint" style="color:var(--red)">${P('Months shown in red had no reading recorded.','लाल महीनों में कोई रीडिंग दर्ज नहीं हुई।','लाल रंगातील महिन्यांची कोणतीही रीडिंग नोंदली गेली नाही.')}</p>`:'')
    + (b.hist.some(h=>yieldOf(h.g,b.kw,30)>YIELD_MAX)?`<p class="hint">${P('Some months report impossible generation figures and have been suppressed.','कुछ महीनों का जनरेशन आँकड़ा असंभव है — छिपा दिया गया।','काही महिन्यांचे जनरेशनचे आकडे अशक्य आहेत — ते वगळले आहेत.')}</p>`:'');
 }
@@ -538,9 +550,9 @@ function renderQA(a){
      in MP, so they are answered from MP's own printed components
      instead — a confidently wrong answer about someone's bill is worse
      than a shorter list. */
-  const isMP=b.engine==='mp', C=b.charges||{}, RQ=b.engine==='rj'?rjQuestions(a):null;
+  const isMP=b.engine==='mp', C=b.charges||{}, RQ=b.engine==='rj'?rjQuestions(a):b.engine==='up'?upQuestions(a):null;
   /* same rule as CONSUMPTION_GROWTH: only claimed for Rajasthan when true */
-  const sameGen=b.engine!=='rj'||a.genInLine;
+  const sameGen=(b.engine!=='rj'&&b.engine!=='up')||a.genInLine;
   /* [en, hi, mr] per question and answer */
   const Q=[
    {q:[`Why isn't my bill zero?`,'मेरा बिल शून्य क्यों नहीं है?','माझे देयक शून्य का नाही?'],
@@ -611,10 +623,11 @@ function renderActs(a){
 
 function renderRail(a){
   const b=a.bill,cls={HIGH:'g',MEDIUM:'a',LOW:'r'}[a.confidence];
+  const raw=b.imp-b.exportOffset, net=b.engine==='up'?Math.round(raw*100)/100:raw;
   $('conf').innerHTML=`<span class="badge ${cls}">${a.confidence} confidence</span>
     <table class="kv" style="margin-top:11px">
       <tr><td>Reconstruction Δ</td><td style="color:${a.delta===0?'var(--green)':'var(--amber)'}">${a.delta===null?'n/a':inr2(a.delta)}</td></tr>
-      <tr><td>Unit identity</td><td>${b.imp} − ${b.exportOffset} = ${b.imp-b.exportOffset}${b.imp-b.exportOffset===b.billedUnits?' ✓':' ✗'}</td></tr>
+      <tr><td>Unit identity</td><td>${b.imp} − ${b.exportOffset} = ${net}${net===b.billedUnits?' ✓':' ✗'}${b.engine==='up'&&b.totalUnits!==b.billedUnits?', billed as '+b.totalUnits:''}</td></tr>
       <tr><td>Generation</td><td>${a.gen.available?(a.genPlausible?'usable':'implausible ⚠'):'unavailable'}</td></tr>
       <tr><td>Yield kWh/kWp/d</td><td>${a.yield?a.yield.toFixed(2):'—'}</td></tr>
     </table>`

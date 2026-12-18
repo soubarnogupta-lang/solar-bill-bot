@@ -1,6 +1,7 @@
 const { reconstruct, marginalRate } = require('./tariff.js');
 const { MP_BANDS, ladderAllowedMP, marginalRateMP, reconstructMP } = require('./tariff-mp.js');
 const { reconstructRJ, withoutSolarRJ, ladderAllowedRJ, bandsOfRJ, marginalRateRJ } = require('./tariff-rj.js');
+const { UP_BANDS, reconstructUP, withoutSolarUP, ladderAllowedUP, marginalRateUP } = require('./tariff-up.js');
 
 /* ============================================================
    ENGINES — everything shared code needs to know about a state.
@@ -9,7 +10,8 @@ const { reconstructRJ, withoutSolarRJ, ladderAllowedRJ, bandsOfRJ, marginalRateR
    state would have been priced at Maharashtra's rates with no error.
    It now asks engineOf(bill), and an engine that is not listed throws.
 
-     withoutSolar  cost of the month if every unit came from the grid
+     withoutSolar  cost of the month if every unit came from the grid;
+                   null when this bill's rates are not known
      bandScale     what ladder boundaries are multiplied by
      printsGen     false when the customer must be asked for generation
      prevRow       last month's figures AS THE BILL PRINTS THEM; null for
@@ -44,6 +46,14 @@ const ENGINES = {
     prevRow: p => p.i === 0 && p.e === 0 && p.g === 0
       ? { g: null, i: null, e: null, billed: null, charge: null }
       : { g: p.g, i: p.i, e: p.e, billed: Math.max(0, Math.round((p.i - p.e) * 100) / 100), charge: null }
+  },
+  up: {
+    key: 'up', reconstruct: reconstructUP, rate: marginalRateUP,
+    withoutSolar: withoutSolarUP,
+    ladderAllowed: ladderAllowedUP, bands: () => UP_BANDS, bandScale: b => b.bp,
+    printsGen: false, ratesPrinted: true,
+    /* history is gross import and peak demand only */
+    prevRow: p => ({ g: null, i: p.i, e: null, billed: null, charge: null })
   }
 };
 
