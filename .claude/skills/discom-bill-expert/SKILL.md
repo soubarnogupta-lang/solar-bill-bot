@@ -7,6 +7,8 @@ description: How to add a new electricity DISCOM to Solar Bill Bot, or debug an 
 
 Solar Bill Bot reads a solar customer's electricity bill PDF in the browser and explains the amount. This skill is the method for teaching it a new DISCOM. For MSEDCL detail, also read `.claude/skills/msedcl-bill-diagnosis/SKILL.md`. Where this file and the code disagree, the code wins.
 
+For current status, the checking scripts in `tools/` and the deploy steps, read `docs/HANDOVER-NEW-DISCOM.md`.
+
 ## Rules that do not bend
 
 - No LLM in arithmetic or diagnosis. Every figure traces to something printed on the bill.
